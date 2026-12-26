@@ -1,7 +1,7 @@
 // Ties the game, the 3D view and the interface together, and handles input.
 import { Game, TICK } from './sim/game.js';
 import { NS, PIECES, tx, tz } from './sim/grid.js';
-import { edgePush } from './edges.js';
+import { edgePush, leftBy } from './edges.js';
 import { picture } from './view/pictures.js';
 import { BRIDGES, TUNNELS, ENGINES, BUDGETS, STATIONS, MAX_TRACKS } from './sim/data.js';
 import { HOUSE, ROAD, WORKS, LAB, nearestTown } from './sim/world.js';
@@ -107,6 +107,7 @@ class App {
     const m = this.mouse, busy = !m?.free || !this.edges || this.shopping || this.labOpen || (this.drag && this.drag.mode !== 'build');
     const p = busy ? null : edgePush(m.x, m.y, innerWidth, innerHeight, $('hud').offsetHeight);
     if (!p || (!p.x && !p.y)) { this.pushed = 0; return; }
+    if (m.gone !== undefined && (m.gone += dt) > 4) { this.mouse = null; return; } // it is busy elsewhere
     this.pushed = (this.pushed ?? 0) + dt;
     const v = 800 * dt * Math.min(1, Math.max(0, (this.pushed - 0.12) / 0.25));
     if (!v) return;
@@ -423,12 +424,13 @@ class App {
     };
     c.addEventListener('pointerup', e => end(e));
     c.addEventListener('pointercancel', e => end(e, true));
-    // free: over the map or an empty part of the top bar, not over a button or a panel.
+    // free: over the map, an empty part of the top bar, or right at the rim, but not over a button or a panel.
     addEventListener('pointermove', e => {
       const map = e.target === c, bar = e.target.closest?.('#hud') && !e.target.closest('button');
-      this.mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY, map, free: map || !!bar } : null;
+      const { clientX: x, clientY: y } = e, rim = Math.min(x, y, innerWidth - 1 - x, innerHeight - 1 - y) < 8;
+      this.mouse = e.pointerType === 'mouse' ? { x, y, map, free: map || !!bar || rim } : null;
     }, true);
-    document.documentElement.addEventListener('pointerleave', () => { this.mouse = null; });
+    document.documentElement.addEventListener('pointerleave', e => { this.mouse = e.pointerType === 'mouse' ? { ...leftBy(e.clientX, e.clientY, innerWidth, innerHeight), map: false, free: true, gone: 0 } : null; });
     addEventListener('blur', () => { this.mouse = null; });
     c.addEventListener('pointerleave', () => { if (!ps.size) { this.hover = -1; this.preview(); this.ui.tip(''); } });
     c.addEventListener('contextmenu', e => e.preventDefault());
