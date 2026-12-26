@@ -302,3 +302,9 @@ tfoot td, tfoot th { font-weight: 700; border-top: 1px solid var(--line); }
   .photo { height: 150px; }
 }
 .tabs button.shy { opacity: .5; }
+.grow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.grow button { width: 100%; padding: 8px 10px; line-height: 1.2; }
+.grow button b { display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
+.grow small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.25; color: var(--soft); }
+#options .go { background: var(--signal); color: var(--ink); font-weight: 600; }
+#options .go:hover { background: #ffd65c; }

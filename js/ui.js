@@ -1,7 +1,7 @@
 // Everything drawn in HTML: the bar, tools, panels, shop, guide and map labels.
 import * as THREE from 'three';
 import { Lab } from './lab.js';
-import { CARGO, ENGINES, WAGONS, RAILS, BRIDGES, TUNNELS, TECH, NEEDED_FOR, FARES, STYLES, CARE, WORN_OUT, INDUSTRY, COST, LOAN_MAX, LOAN_STEP, STARTS, wagonCarries, wagonPrice, workDone } from './sim/data.js';
+import { CARGO, ENGINES, WAGONS, RAILS, BRIDGES, TUNNELS, TECH, NEEDED_FOR, FARES, STYLES, CARE, WORN_OUT, INDUSTRY, COST, LOAN_MAX, LOAN_RATE, LOAN_STEP, STARTS, wagonCarries, wagonPrice, workDone } from './sim/data.js';
 import { population, townHouses } from './sim/world.js';
 import { platformsOf } from './sim/track.js';
 import { capacityOf, findPath, lengthOf, strain, haulSpeed } from './sim/trains.js';
@@ -89,7 +89,7 @@ export class UI {
     $('date').textContent = g.date.text;
     for (const b of $('speed').children) b.setAttribute('aria-pressed', Number(b.dataset.v) === app.speed);
     for (const b of $('tools').children) if (b.dataset.v) {
-      b.setAttribute('aria-pressed', b.dataset.v === app.tool || b.dataset.v === app.panel?.kind || (b.dataset.v === 'research' && app.labOpen) || (b.dataset.v === 'shop' && !!app.shopping));
+      b.setAttribute('aria-pressed', b.dataset.v === app.tool || (b.dataset.v !== 'station' && b.dataset.v === app.panel?.kind) || (b.dataset.v === 'research' && app.labOpen) || (b.dataset.v === 'shop' && !!app.shopping));
       if (b.dataset.v === 'undo') b.disabled = !g.undoStack.length;
     }
     $('labels').classList.toggle('quiet', app.tool !== 'look');
@@ -105,7 +105,7 @@ export class UI {
   wants(id, why) { return `${why ? `<span>${why}</span>` : ''}<button data-act="seeTech" data-v="${id}">See ${esc(TECH[id].name.toLowerCase())}</button>`; }
   options() {
     const { app } = this, el = $('options'), stop = '<button data-act="cancel">Stop here</button>';
-    el.hidden = app.tool === 'look' && app.panel?.kind !== 'route';
+    el.hidden = app.tool === 'look' && app.panel?.kind !== 'route' && !app.extending;
     if (el.hidden) return;
     const stepper = (act, value, less, more) => `<span class="stepper"><button data-act="${act}" data-v="-1" aria-label="${less}">-</button><b>${value}</b><button data-act="${act}" data-v="1" aria-label="${more}">+</button></span>`;
     this.put(el, {
@@ -115,7 +115,12 @@ export class UI {
       tunnel: () => `<span>Point at the foot of a hill</span><span class="break"></span>${this.kinds('tunnel', TUNNELS)}`,
       clear: () => '<span>Click or drag over track, stations, bridges, tunnel mouths or trees</span>',
       station: () => `${stepper('lanes', plural(app.lanes, 'track'), 'Fewer tracks', 'More tracks')}${stepper('length', `${app.length} tiles`, 'Shorter', 'Longer')}<button data-act="turn">Turn (R)</button>${app.lanes > 1 ? `<button data-act="join" aria-pressed="${app.join}">Join the tracks at each end</button>` : ''}${app.full ? `<span class="break"></span>${this.wants(app.full, app.full === 'station:1' ? 'Longer and wider stations need research' : 'Bigger stations need research')}` : ''}`,
-      look: () => '<span>Click stations on the map in the order the train should call</span>',
+      look: () => {
+        if (!app.extending) return '<span>Click stations on the map in the order the train should call</span>';
+        const { plan: p, places, choice, waiting } = app.extending;
+        if (waiting) return `<span>${app.speed ? 'Building starts as soon as the trains have cleared the points' : 'A train is in the way. Start the clock to let it leave'}</span><button data-act="stopExtend">Cancel</button>`;
+        return `<span>${p.kind === 'wider' ? 'One more track' : 'Platforms one tile longer'}${p.earth.length ? ', with the ground levelled' : ''}</span><button data-act="doExtend" class="go">Build for ${money(p.cost)}</button>${places > 1 ? `<button data-act="nextExtend">Other place (${choice + 1} of ${places})</button>` : ''}<button data-act="stopExtend">Cancel</button>`;
+      },
     }[app.tool]());
   }
 
@@ -191,9 +196,10 @@ export class UI {
     const wants = Object.keys(st.links.accepts), calls = g.trains.filter(t => t.orders.includes(id)), lanes = platformsOf(g, st);
     return [esc(st.name), `
       <section><p class="note">${own ? '' : `Owned by ${esc(g.companies[st.owner].name)}. `}${plural(lanes.length, 'platform')}, the longest ${Math.max(...lanes.map(l => l.length))} tiles.</p></section>
-      <section><h3>Waiting here</h3>${piles.length ? piles.map(([c, p]) => `<div class="pairs"><dt>${cargoTag(c)}</dt><dd>${amount(c, p.waiting)}</dd></div><div class="bar" style="--c:${CARGO[c].color}" title="Service rating"><i style="width:${Math.round(p.rating * 100)}%"></i></div>`).join('') + (own ? '<p class="note">The bars show how well you serve each cargo. Regular trains raise it, and more cargo arrives.</p>' : '') : '<p class="note">Nothing is produced within reach. Stations collect from three tiles around them.</p>'}</section>
+      <section><h3>Waiting here</h3>${piles.length ? piles.map(([c, p]) => `<div class="pairs"><dt>${cargoTag(c)}</dt><dd>${amount(c, p.waiting)}</dd></div><div class="bar" style="--c:${CARGO[c].color}" title="Service rating"><i style="width:${Math.round(p.rating * 100)}%"></i></div>`).join('') + (own ? '<p class="note">The bars show how well you serve each cargo. Regular trains raise it, and more cargo arrives.</p>' : '') : `<p class="note">Nothing is produced within reach. Your stations collect from ${g.me.level.reach} tiles around them.</p>`}</section>
       <section><h3>Wanted here</h3>${wants.length ? `<p class="row">${wants.map(c => cargoTag(c)).join('')}</p>` : '<p class="note">No one here buys anything yet.</p>'}</section>
-      ${own ? `<section><h3>Trains calling</h3>${this.trainList(calls) || '<p class="note">None yet.</p>'}</section>` : ''}`];
+      ${own ? `<section><h3>Make it bigger</h3><div class="grow">${[['wider', 'Add a track'], ['longer', 'Longer platforms']].map(([k, name]) => { const p = g.planExtend(id, k)[0], short = p.error === 'Not enough money', locked = /institute/.test(p.error ?? '') && g.best('station') < 2; return `<div><button class="plain" data-act="${locked ? 'seeTech' : 'extend'}" data-v="${locked ? `station:${g.best('station') + 1}` : `${id}|${k}`}" ${p.error && !short && !locked ? 'disabled' : ''}>${name}${p.cost ? `<b>${money(p.cost)}</b>` : ''}</button>${p.error && !short ? `<small>${esc(locked ? `Needs ${TECH[`station:${g.best('station') + 1}`].name.toLowerCase()}` : /institute/.test(p.error) ? 'This is as big as stations get' : p.error)}</small>` : ''}</div>`; }).join('')}</div></section>
+      <section><h3>Trains calling</h3>${this.trainList(calls) || '<p class="note">None yet.</p>'}</section>` : ''}`];
   }
   worksPanel({ id }) {
     const w = this.g.world.industries[id], d = INDUSTRY[w.type], share = w.lastMade ? Math.round(w.lastMoved / w.lastMade * 100) : 0;
@@ -206,7 +212,7 @@ export class UI {
     const buyers = c => [...new Set([...Object.values(INDUSTRY).filter(i => i.takes.includes(c)).map(i => i.name.toLowerCase() + 's'), ...(this.g.world.industries && ['planks', 'goods', 'fuel'].includes(c) ? ['towns'] : [])])];
     return [esc(w.name), `<section>${d.takes.length ? `<p>Needs ${tags(d.takes)}</p>` : ''}${out.length ? `<p>${d.turns ? 'Makes' : 'Supplies'} ${tags(out)}</p>` : ''}${out.map(c => `<p class="note">${CARGO[c].name} can go to ${listed(buyers(c))}.</p>`).join('')}</section>
       <section><dl class="pairs">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></section>
-      <section><p class="note">Place a station within three tiles to serve it.${d.makes ? ' Works that are served well expand. If a rival calls here too, you share the cargo.' : ''}</p></section>`];
+      <section><p class="note">Place a station within ${this.g.me.level.reach} tiles to serve it.${d.makes ? ' Works that are served well expand. If a rival calls here too, you share the cargo.' : ''}</p></section>`];
   }
   townPanel({ id }) {
     const { g } = this, t = g.world.towns[id];
@@ -264,7 +270,7 @@ export class UI {
     const rows = [['Fares and freight', 'income', 1], ['Crew, fuel and track', 'running', -1], ['Maintenance', 'maintenance', -1], ['Interest', 'interest', -1], ['Trains', 'trains', -1], ['Construction', 'building', -1], ['Research', 'research', -1]];
     const total = b => rows.reduce((n, [, k, s]) => n + b[k] * s, 0);
     return ['Accounts', `<section><table><thead><tr><th></th>${years.map(b => `<th>${b.year}</th>`).join('')}</tr></thead><tbody>${rows.map(([n, k, s]) => `<tr><th>${n}</th>${years.map(b => `<td>${money(b[k] ? b[k] * s : 0)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><th>Balance</th>${years.map(b => `<td>${money(total(b))}</td>`).join('')}</tr></tfoot></table></section>
-      <section><dl class="pairs"><dt>Cash</dt><dd>${money(g.cash)}</dd><dt>Loan, at 5% a year</dt><dd>${money(g.loan)}</dd></dl><div class="row" style="margin-top:10px"><button class="plain" data-act="borrow" ${g.loan >= LOAN_MAX ? 'disabled' : ''}>Borrow ${money(LOAN_STEP)}</button><button class="plain" data-act="repay" ${!g.loan || g.cash < LOAN_STEP ? 'disabled' : ''}>Repay ${money(LOAN_STEP)}</button></div></section>
+      <section><dl class="pairs"><dt>Cash</dt><dd>${money(g.cash)}</dd><dt>Loan, at ${+(LOAN_RATE * g.me.level.interest * 100).toFixed(1)}% a year</dt><dd>${money(g.loan)}</dd></dl><div class="row" style="margin-top:10px"><button class="plain" data-act="borrow" ${g.loan >= LOAN_MAX ? 'disabled' : ''}>Borrow ${money(LOAN_STEP)}</button><button class="plain" data-act="repay" ${!g.loan || g.cash < LOAN_STEP ? 'disabled' : ''}>Repay ${money(LOAN_STEP)}</button></div></section>
       <section><h3>What you charge</h3>${[['passengers', 'Passengers'], ['freight', 'Freight']].map(([k, n]) => `<div class="fare"><span>${n}</span><div class="tabs" role="group" aria-label="${n} fares">${[-1, 0, 1].map(v => `<button data-act="fare" data-v="${k}:${v}" aria-pressed="${g.me.fares[k] === v}">${FARES[v].name}</button>`).join('')}</div></div>`).join('')}<p class="note">Low fares pay 20% less and win customers from rivals. High fares pay 20% more, but fewer people choose you unless your trains are comfortable.</p></section>
       <section><h3>Carried so far</h3><dl class="pairs">${Object.entries(g.carried).filter(([c, n]) => n || ['passengers', 'coal'].includes(c)).map(([c, n]) => `<dt>${cargoTag(c)}</dt><dd>${amount(c, n)}</dd>`).join('')}</dl></section>`];
   }

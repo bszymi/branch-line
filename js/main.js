@@ -68,7 +68,7 @@ class App {
     this.stage.frame(dt, Math.max(0.3, this.view.y(this.stage.now.x, this.stage.now.z)));
     this.ui.drawLabels(dt);
     if (this.shopping) this.ui.room?.frame(dt);
-    if ((this.since += dt) > 0.2) { this.since = 0; this.ui.refresh(); }
+    if ((this.since += dt) > 0.2) { this.since = 0; if (this.extending?.waiting) this.tryExtend(); this.ui.refresh(); }
     if ((this.sinceSave += dt) > 10) { this.sinceSave = 0; this.save(); }
   }
   events() {
@@ -97,10 +97,26 @@ class App {
   // ---- Tools and panels ----
   setTool(tool) {
     if (tool !== this.tool) this.ui?.tip('');
+    this.extending = null;
     this.tool = tool; this.anchor = -1; this.confirm = null;
     if (tool !== 'look') { if (this.panel?.kind === 'route' || innerWidth <= 720) this.panel = null; this.shopping = null; this.labOpen = false; }
     this.canvas.style.cursor = tool === 'look' ? 'grab' : 'crosshair';
     this.preview(); this.ui.refresh();
+  }
+  // Making a station bigger: choose where on the map, then build once no train is in the way.
+  showExtend(id, kind, choice = 0) {
+    const plans = this.game.planExtend(id, kind).filter(p => !p.error || p.error === 'Not enough money');
+    if (!plans.length) { this.extending = null; return this.preview(); }
+    choice %= plans.length;
+    this.extending = { id, kind, choice, plan: plans[choice], places: plans.length, waiting: false };
+    this.preview();
+  }
+  tryExtend() {
+    const x = this.extending, r = this.game.extendStation(x.id, x.kind, x.choice);
+    if (r.wait) { x.waiting = true; return; }
+    this.extending = null;
+    this.result(r, r.station && (x.kind === 'wider' ? `${r.station.name} has another track` : `${r.station.name} has longer platforms`));
+    this.preview();
   }
   size(lanes, length) { // as big as your institute allows, with a word on how to go further
     const most = this.game.co.level.station, next = this.game.best('station') + 1;
@@ -116,7 +132,7 @@ class App {
   }
   open(panel) {
     this.shopping = null; this.labOpen = false;
-    this.panel = panel; this.confirm = null;
+    this.panel = panel; this.confirm = null; this.extending = null;
     $('panel').scrollTop = 0;
     this.preview();
   }
@@ -170,6 +186,10 @@ class App {
       upgrade: () => { const t = g.train(n); this.shop({ loco: t.loco, cargo: t.cargo, wagons: t.wagons, gen: g.best('wagon'), refit: n }); },
       found: () => { const r = g.foundInstitute(); if (this.result(r, 'The institute is open')) { this.stage.look(tx(r.tile) + 0.5, tz(r.tile) + 0.5, 20); this.labOpen = true; } },
       study: () => { const r = g.research(v); this.result(r); if (r.added?.length > 1) this.ui.toast(`${r.added.length} projects added to the list`); },
+      extend: () => { const [id, kind] = v.split('|'), c = g.centre(g.station(Number(id))); this.setTool('look'); this.follow = null; this.stage.look(c.x, c.z, Math.min(this.stage.want.dist, 22)); this.showExtend(Number(id), kind); },
+      nextExtend: () => { const x = this.extending; this.showExtend(x.id, x.kind, x.choice + 1); },
+      doExtend: () => this.tryExtend(),
+      stopExtend: () => { this.extending = null; this.preview(); },
       seeTech: () => { this.setTool('look'); this.shopping = null; this.open(null); this.wantTech = v; this.labOpen = true; },
       pickTech: () => this.ui.labs.pick(v || null),
       showTech: () => this.ui.labs.pick(v, true),
@@ -264,6 +284,10 @@ class App {
       const area = g.areaOf(p.tiles), l = g.linksFor(area), names = o => Object.keys(o).join(', ');
       marks.push({ tiles: [...area], colour: '#ffffff', opacity: 0.42 }, { tiles: p.tiles, colour: bad ? '#e5383b' : '#7b1e2e', opacity: 0.6, lift: 0.05 });
       tip = p.error ?? `${money(p.cost)}${names(l.supply) ? `. Supplies ${names(l.supply)}` : ''}${names(l.accepts) ? `. Wants ${names(l.accepts)}` : ''}${this.lanes > 1 && this.join && p.joined < 2 ? `. ${p.joined ? 'Room to join the tracks at one end only' : 'No room to join the tracks'}` : ''}`;
+    } else if (this.extending) {
+      const p = this.extending.plan;
+      bad = !!p.error; pieces = p.fresh;
+      marks.push({ tiles: p.tiles, colour: bad ? '#e5383b' : '#ffc72c', opacity: 0.6, lift: 0.05 });
     } else if (this.tool === 'clear' && t >= 0) {
       marks.push({ tiles: [t], colour: '#e5383b', opacity: 0.55 });
     }
@@ -413,7 +437,7 @@ class App {
       if (map[k]) this.act('tool', map[k]);
       if (k === 'r') this.act('turn');
       if (k in { 1: 1, 2: 1, 3: 1, 4: 1 }) { this.lastSpeed = [1, 2, 5, 10][k - 1]; this.act('speed', this.lastSpeed); }
-      if (k === 'Escape') { if (this.shopping) this.act('closeShop'); else if (this.labOpen) this.act('closeLab'); else if (this.anchor >= 0) this.act('cancel'); else if (this.tool !== 'look') this.setTool('look'); else this.act('close'); }
+      if (k === 'Escape') { if (this.shopping) this.act('closeShop'); else if (this.labOpen) this.act('closeLab'); else if (this.extending) this.act('stopExtend'); else if (this.anchor >= 0) this.act('cancel'); else if (this.tool !== 'look') this.setTool('look'); else this.act('close'); }
     });
     addEventListener('keyup', e => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
     addEventListener('blur', () => this.keys.clear());

@@ -55,9 +55,7 @@ export class View {
     this.stage = stage; this.game = game;
     this.root = new THREE.Group();
     stage.scene.add(this.root);
-    const { group, land } = buildLand(game.world);
-    this.land = land;
-    this.root.add(group);
+    this.shapeLand();
     for (const k of ['decor', 'rails', 'cars', 'marks', 'ghost']) { this[k] = new THREE.Group(); this.root.add(this[k]); }
     this.puffs = new Puffs(this.root);
     this.models = { conifer: conifer(), broadleaf: broadleaf(), houses: houses(), institute: institute() };
@@ -71,6 +69,12 @@ export class View {
   dispose() { this.stage.scene.remove(this.root); this.root.traverse(o => o.geometry?.dispose()); }
   y(x, z) { return groundAt(this.game.world.h, x, z); }
 
+  shapeLand() { // again whenever ground has been levelled
+    const { group, land } = buildLand(this.game.world);
+    if (this.ground) { this.root.remove(this.ground); this.ground.traverse(o => { o.geometry?.dispose(); }); }
+    this.land = land; this.ground = group; this.landSeen = this.game.land;
+    this.root.add(group);
+  }
   buildWorks() {
     for (const i of this.game.world.industries.slice(this.worksDone)) { // more open as the years go by
       this.worksDone++;
@@ -86,6 +90,7 @@ export class View {
   refresh() {
     const g = this.game, w = g.world;
     this.version = g.version;
+    if (this.landSeen !== g.land) this.shapeLand();
     this.shape = new Shape(g);
     this.buildWorks();
 

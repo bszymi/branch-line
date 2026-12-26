@@ -16,11 +16,11 @@ Then open http://localhost:5199. There is nothing to install or build. The game 
 
 ## What is in it
 
-- **Building:** track that finds its own way, one to four tracks side by side, one-way signals, stations with up to six tracks, five kinds of bridge and four kinds of tunnel.
+- **Building:** track that finds its own way, one to four tracks side by side, one-way signals, stations that can be widened and lengthened later, up to six tracks, five kinds of bridge and four kinds of tunnel.
 - **Trains:** nineteen engines from 1830 to 2012. Buy a train, then give it a route. Trains have power as well as speed, so heavy loads slow down on hills. They wear out, sooner or later depending on your maintenance budget.
-- **Research:** a tree of 124 technologies in eight eras, each with its own picture. Nothing can start before what it needs is known. A monthly budget is split between one and five projects, with diminishing returns.
+- **Research:** a tree of 127 technologies in eight eras, each with its own picture. Nothing can start before what it needs is known. A monthly budget is split between one and five projects, with diminishing returns.
 - **Trade:** coal, timber, planks, oil, fuel, feedstock, plastics, goods and passengers. New industries open as the years pass.
-- **Rivals:** up to three companies, each with its own way of competing.
+- **Rivals:** up to three companies, each with its own way of competing. They can go bankrupt.
 
 ## Controls
 
@@ -35,7 +35,7 @@ Then open http://localhost:5199. There is nothing to install or build. The game 
 
 ## How it is put together
 
-- `js/sim` holds the rules and knows nothing about graphics. Everything you would tune is in `js/sim/data.js`.
+- `js/sim` holds the rules and knows nothing about graphics. Everything you would tune is in `js/sim/data.js`; if money comes too easily or too slowly, start with `FARE_LEVEL`.
 - `js/tree.js` places the technologies, `js/lab.js` draws the research screen.
 - `js/view` draws the world with [Three.js](https://threejs.org). All models are made in code; there are no image files.
 - `npm test` plays the rules on 25 maps and checks, among other things, that trains never collide.

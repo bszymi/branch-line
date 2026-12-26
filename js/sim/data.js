@@ -2,13 +2,13 @@
 // Speeds are in tiles per second at normal game speed.
 
 export const FIRST_YEAR = 1830;
-export const STARTS = { 1830: 120000, 1900: 170000, 1950: 260000 }; // starting year -> cash
+export const STARTS = { 1830: 90000, 1900: 135000, 1950: 200000 }; // starting year -> cash
 export const LOAN_STEP = 20000;
-export const LOAN_MAX = 200000;
-export const LOAN_RATE = 0.05; // per year
+export const LOAN_MAX = 160000;
+export const LOAN_RATE = 0.08; // per year
 
 export const DAYS_PER_SECOND = 1; // at normal speed
-export const CATCHMENT = 3; // tiles around each platform tile
+export const CATCHMENT = 3; // tiles around each platform tile, before anything is invented
 export const MAX_WAIT_DAYS = 30; // longest a train waits for a full load
 export const MAX_TRACKS = 4; // side by side in one go
 export const SIGNAL_GAP = 5; // tiles between signals placed in a row
@@ -16,14 +16,19 @@ export const SIGNAL_GAP = 5; // tiles between signals placed in a row
 export const LOAD_RATE = 16; // units loaded in a day, before improvements
 
 export const COST = {
-  track: 500, // per tile of track
-  slope: 300, // per level climbed
+  track: 650, // per tile of track
+  slope: 400, // per level climbed
   trees: 100, // clearing a wooded tile
-  platform: 1500, // per platform tile
-  upkeep: 10, // per track piece per month
-  signal: 200,
-  institute: 15000,
+  platform: 2000, // per platform tile
+  upkeep: 12, // per track piece per month
+  staff: 20, // per platform tile per month
+  earth: 400, // moving one corner of the ground by one level
+  signal: 300,
+  institute: 20000,
 };
+export const FARE_LEVEL = 0.72; // scales everything customers pay: the first thing to change if money comes too easily
+// Wages and materials get dearer over the years, and with them everything you pay each month.
+export const wages = year => 1 + (year - FIRST_YEAR) / 45;
 
 // weight is how heavy a full wagon is to pull. look picks the wagon body.
 const K = (name, unit, rate, patience, perWagon, weight, wagon, wagonCost, look, color) => ({ name, unit, rate, patience, perWagon, weight, wagon, wagonCost, look, color });
@@ -40,7 +45,11 @@ export const CARGO = {
 };
 
 // pull is how well an engine accelerates and climbs with a load.
-const E = (name, year, kind, speed, pull, cost, upkeep, note, after) => ({ name, year, kind, speed, pull, cost, upkeep: upkeep * 6, note, after }); // upkeep below is for two months
+const E = (name, year, kind, speed, pull, cost, upkeep, note, after) => ({
+  name, year, kind, speed, pull, note, after,
+  cost: Math.round(cost * (1.5 + (year - FIRST_YEAR) / 90) / 500) * 500, // the list below is in old money
+  upkeep: upkeep * 7, // a year, at the wages of 1830
+});
 export const ENGINES = {
   pioneer: E('Pioneer', 1830, 'steam', 0.95, 0.75, 4000, 500, 'Where it all began'),
   hauler: E('Colliery Hauler', 1838, 'steam', 0.85, 1.15, 5000, 600, 'Slow, but it pulls', 'pioneer'),
@@ -92,17 +101,17 @@ export const RAILS = [
 ];
 // cost is per tile, on top of the track. span is the longest one you can build.
 export const BRIDGES = [
-  { name: 'Timber trestle', year: 1830, cost: 1200, limit: 0.6, span: 8, look: 'timber', note: 'Cheap, but trains must crawl' },
-  { name: 'Brick viaduct', year: 1840, cost: 2300, limit: 2.2, span: 14, look: 'brick', note: 'Solid and handsome' },
-  { name: 'Iron girder', year: 1866, cost: 2900, limit: 2.6, span: 24, look: 'iron', note: 'Longer reach' },
-  { name: 'Steel truss', year: 1902, cost: 3800, limit: 3.4, span: 40, look: 'steel', note: 'Express trains need not slow down' },
-  { name: 'Concrete span', year: 1965, cost: 5500, limit: 5.2, span: 64, look: 'concrete', note: 'Any length, any speed' },
+  { name: 'Timber trestle', year: 1830, cost: 1500, limit: 0.6, span: 8, look: 'timber', note: 'Cheap, but trains must crawl' },
+  { name: 'Brick viaduct', year: 1840, cost: 3000, limit: 2.2, span: 14, look: 'brick', note: 'Solid and handsome' },
+  { name: 'Iron girder', year: 1866, cost: 4000, limit: 2.6, span: 24, look: 'iron', note: 'Longer reach' },
+  { name: 'Steel truss', year: 1902, cost: 5500, limit: 3.4, span: 40, look: 'steel', note: 'Express trains need not slow down' },
+  { name: 'Concrete span', year: 1965, cost: 8500, limit: 5.2, span: 64, look: 'concrete', note: 'Any length, any speed' },
 ];
 export const TUNNELS = [
-  { name: 'Hand-dug tunnel', year: 1832, cost: 3500, limit: 0.7, span: 7, look: 'timber', note: 'Short and slow' },
-  { name: 'Brick-lined tunnel', year: 1848, cost: 5000, limit: 2.2, span: 14, look: 'brick', note: 'Goes through most hills' },
-  { name: 'Shield-bored tunnel', year: 1894, cost: 7000, limit: 3.4, span: 28, look: 'iron', note: 'Long, with room for expresses' },
-  { name: 'Machine-bored tunnel', year: 1962, cost: 9500, limit: 5.2, span: 64, look: 'concrete', note: 'Any length, any speed' },
+  { name: 'Hand-dug tunnel', year: 1832, cost: 4500, limit: 0.7, span: 7, look: 'timber', note: 'Short and slow' },
+  { name: 'Brick-lined tunnel', year: 1848, cost: 6500, limit: 2.2, span: 14, look: 'brick', note: 'Goes through most hills' },
+  { name: 'Shield-bored tunnel', year: 1894, cost: 9500, limit: 3.4, span: 28, look: 'iron', note: 'Long, with room for expresses' },
+  { name: 'Machine-bored tunnel', year: 1962, cost: 14000, limit: 5.2, span: 64, look: 'concrete', note: 'Any length, any speed' },
 ];
 
 // ---- Improvements: each one makes your whole company better at something. ----
@@ -111,6 +120,7 @@ export const IMPROVE = {
   power: I([['Stronger boilers', 1843], ['Superheated steam', 1906], ['Turbocharging', 1956]], 'All your engines pull 15% harder'),
   comfort: I([['Sprung seats', 1842], ['Quiet wheels', 1884], ['Heated corridor coaches', 1908], ['Silent coaches', 1964]], 'Passengers pay 12% more and prefer your trains'),
   load: I([['Loading cranes', 1850], ['Conveyors', 1912], ['Container cranes', 1966]], 'Trains load much faster'),
+  reach: I([['Horse carts', 1850], ['Motor lorries', 1921], ['Container lorries', 1967]], 'Your stations serve one tile further in every direction'),
   build: I([['Steam cranes', 1845], ['Steam shovels', 1880], ['Bulldozers', 1930], ['Track-laying machines', 1968]], 'All building costs 9% less'),
   run: I([['Coal-saving fireboxes', 1853], ['Water troughs', 1894], ['Fuel-saving driving', 1934], ['Computer timetables', 1978]], 'Crew, fuel and track cost 12% less'),
   care: I([['Inspection pits', 1865], ['Central workshops', 1902], ['Planned maintenance', 1958]], 'Maintenance costs 18% less'),
@@ -210,6 +220,7 @@ const ALSO = {
   'power:0': ['machining'], 'power:1': ['compound'], 'power:2': ['engine:diesel'], 'life:0': ['bessemer'], 'life:1': ['machining', 'laboratory'], 'life:2': ['computer'],
   'comfort:0': ['wagon:0'], 'comfort:1': ['wagon:1'], 'comfort:2': ['lighting', 'dining'], 'comfort:3': ['wagon:2'],
   'load:0': ['station:1', 'machining'], 'load:1': ['motor'], 'load:2': ['wagon:2', 'station:2'],
+  'reach:0': ['station:1', 'joinery'], 'reach:1': ['combustion'], 'reach:2': ['build:2', 'load:2'],
   'build:0': ['steam', 'ledger'], 'build:1': ['hydraulics'], 'build:2': ['combustion'], 'build:3': ['rail:4'],
   'run:0': ['ledger', 'power:0'], 'run:1': ['compound'], 'run:2': ['grid'], 'run:3': ['computer', 'control'],
   'care:0': ['shop:0'], 'care:1': ['lighting'], 'care:2': ['shop:1'], 'shop:0': ['machining', 'ledger'], 'shop:1': ['motor'], 'shop:2': ['computer'],
@@ -219,13 +230,14 @@ const add = ({ id, branch, name, note, year, needs, gives }, cost) => {
   TECH[id] = { id, branch, name, note, year, gives, cost: Math.round(cost / 500) * 500, needs: [...new Set([...needs, ...(ALSO[id] ?? [])])].filter(Boolean) };
 };
 for (const f of FOUNDATIONS) add(f, 3000 * 1.018 ** (f.year - 1835));
-for (const [k, e] of Object.entries(ENGINES)) add({ ...e, id: `engine:${k}`, branch: 'engines', needs: [e.after && `engine:${e.after}`] }, e.cost * 1.7);
+for (const [k, e] of Object.entries(ENGINES)) add({ ...e, id: `engine:${k}`, branch: 'engines', needs: [e.after && `engine:${e.after}`] }, e.cost * 0.95);
 const series = (key, branch, list, base, grow) => list.forEach((v, i) => add({ ...v, id: `${key}:${i}`, branch, needs: [i && `${key}:${i - 1}`] }, base ? base * grow ** i : 5000 * 1.02 ** (v.year - 1840)));
 series('wagon', 'wagons', WAGONS, 4500, 1.85);
 series('rail', 'lines', RAILS, 4000, 1.75);
 series('bridge', 'lines', BRIDGES, 4000, 1.75);
 series('tunnel', 'lines', TUNNELS, 5500, 1.85);
 series('station', 'stations', STATIONS, 4000, 1.9);
+series('reach', 'stations', IMPROVE.reach, 9000, 2.2);
 add({ id: 'wires', branch: 'lines', name: 'Overhead wires', year: 1950, note: 'Puts wires over all your track, for electric engines', needs: ['rail:3', 'grid'] }, 40000);
 for (const [key, field] of [['power', 'engines'], ['life', 'engines'], ['care', 'savings'], ['comfort', 'wagons'], ['load', 'stations'], ['build', 'savings'], ['run', 'savings'], ['shop', 'savings']]) series(key, field, IMPROVE[key]);
 // Wagons that have to be invented before their cargo can be carried.
@@ -266,7 +278,7 @@ export const DEMAND = { passengers: { homes: 4, grow: 1 }, planks: { homes: 10, 
 // style is how each rival tries to beat you: where its research money and its fares go.
 export const STYLES = {
   speed: { about: 'Spends on fast, strong engines', fields: { engines: 4, lines: 3, stations: 1, wagons: 1, savings: 1 }, prefer: ['engine', 'rail', 'power'], care: 'normal', fares: { passengers: 0, freight: 0 } },
-  thrift: { about: 'Runs cheaply and undercuts your prices', fields: { engines: 1.5, lines: 1.5, stations: 2, wagons: 1.5, savings: 4 }, prefer: ['run', 'build', 'shop', 'care', 'load'], care: 'low', fares: { passengers: -1, freight: -1 } },
+  thrift: { about: 'Runs cheaply and undercuts your tickets', fields: { engines: 1.5, lines: 1.5, stations: 2, wagons: 1.5, savings: 4 }, prefer: ['run', 'build', 'shop', 'care', 'load'], care: 'low', fares: { passengers: -1, freight: 0 } },
   comfort: { about: 'Quiet, comfortable coaches at higher fares', fields: { engines: 2, lines: 2, stations: 2, wagons: 4, savings: 1 }, prefer: ['comfort', 'wagon', 'life'], care: 'high', fares: { passengers: 1, freight: 0 } },
 };
 export const RIVALS = [
@@ -280,4 +292,4 @@ export const WAGON_LEN = 0.5;
 export const trainLength = wagons => LOCO_LEN + wagons * WAGON_LEN;
 export const maxWagons = platformLen => Math.max(0, Math.floor((platformLen - LOCO_LEN) / WAGON_LEN));
 export const wagonCarries = (cargo, gen) => Math.round(CARGO[cargo].perWagon * WAGONS[gen].carry);
-export const wagonPrice = (cargo, gen) => Math.round(CARGO[cargo].wagonCost * WAGONS[gen].price / 10) * 10;
+export const wagonPrice = (cargo, gen) => Math.round(CARGO[cargo].wagonCost * 1.4 * WAGONS[gen].price / 10) * 10;

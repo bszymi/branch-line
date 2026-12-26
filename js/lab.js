@@ -8,7 +8,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => `£${Math.round(n).toLocaleString('en-GB')}`;
 const mph = v => `${Math.round(v * 37 / 5) * 5} mph`;
-const time = y => (y === Infinity ? 'no budget' : y < 0.95 ? `${Math.max(1, Math.round(y * 12))} month${Math.round(y * 12) > 1 ? 's' : ''}` : `${y < 10 ? +y.toFixed(1) : Math.round(y)} years`);
+const time = y => {
+  if (y === Infinity) return 'no budget';
+  const months = y < 0.95, n = months ? Math.max(1, Math.round(y * 12)) : y < 10 ? +y.toFixed(1) : Math.round(y);
+  return `${n} ${months ? 'month' : 'year'}${n === 1 ? '' : 's'}`;
+};
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25];
 
 export class Lab {
@@ -78,12 +82,13 @@ export class Lab {
     const { app, ui } = this, g = app.game, co = g.me, el = $('lab');
     el.hidden = !app.labOpen;
     if (el.hidden) { this.open = false; return; }
-    if (app.wantTech) { this.picked = app.wantTech; app.wantTech = null; this.open = false; }
+    const want = app.wantTech;
+    if (want) { this.picked = want; app.wantTech = null; this.open = false; }
     const now = g.projects(co), first = !this.open;
     if (first) {
       this.open = true;
       const open = Object.keys(TECH).filter(id => g.techState(id, co) === 'open').sort((a, b) => TECH[a].year - TECH[b].year);
-      const at = this.picked && !g.has(this.picked, co) ? this.picked : now[0] ?? open[0] ?? 'engine:atlas';
+      const at = want ?? (this.picked && !g.has(this.picked, co) ? this.picked : now[0] ?? open[0] ?? 'engine:atlas');
       if (innerWidth >= 900) this.picked = at;
       this.show(at, false); this.develop(); this.light();
     }

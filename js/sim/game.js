@@ -2,11 +2,11 @@
 // Every action is done by the acting company, `g.co`: the player unless inside g.as(...).
 import { N, NN, LAYERS, UNDER, OVER, tx, tz, neighbour, opp, groundOf, chebyshev, rng } from './grid.js';
 import { generate, growTown, nearestTown, openWorks, openings, edgeHeight, corners, isWet, HOUSE, FREE, LAB } from './world.js';
-import { planTracks, planSignals, planStation, planBridge, planTunnel, platformsOf } from './track.js';
+import { planTracks, planSignals, planStation, planBridge, planTunnel, planExtend, movable, platformsOf } from './track.js';
 import { updateTrain, spawnRoute, reserve, releaseAll, lengthOf, routeLength } from './trains.js';
 import { runRival } from './ai.js';
 import {
-  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
+  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, FARE_LEVEL, wages, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
   LOAN_STEP, LOAN_MAX, LOAN_RATE, maxWagons, wagonCarries, wagonPrice, workDone, workNeeded,
 } from './data.js';
 
@@ -223,9 +223,32 @@ export class Game {
     return { ...plan, station: st };
   }
 
+  planExtend(id, kind) { return planExtend(this, this.station(id), kind); }
+  extendStation(id, kind, choice = 0) { // kind: wider or longer. choice: which of the plans
+    const plan = this.planExtend(id, kind)[choice];
+    if (!plan || plan.error) return plan ?? { error: 'Nothing to extend' };
+    if (plan.wait) return { error: 'A train is using this track', wait: true };
+    const earth = this.shapeGround(plan.earth);
+    this.unlay(plan.gone);
+    const laid = this.lay(plan.fresh), st = this.station(id);
+    st.tiles.push(...plan.tiles);
+    for (const u of plan.tiles) { this.stationAt[u] = id; this.signal[u * 6 + plan.axis] = 0; }
+    this.built(plan, laid, { tiles: plan.tiles, gone: plan.gone, earth });
+    this.refreshCover();
+    this.changed('stations');
+    return { ...plan, station: st };
+  }
+
+  shapeGround(list) { // returns what it was before
+    const was = list.map(([i]) => [i, this.world.h[i]]);
+    for (const [i, v] of list) this.world.h[i] = v;
+    if (list.length) this.land = (this.land ?? 0) + 1;
+    return was;
+  }
+
   nameStation(tiles) {
     const mid = tiles[tiles.length >> 1], town = nearestTown(this.world, mid);
-    const works = this.world.industries.find(i => tiles.some(t => chebyshev(t, i.tile) <= CATCHMENT + 1));
+    const works = this.world.industries.find(i => tiles.some(t => chebyshev(t, i.tile) <= this.co.level.reach + 1));
     const dx = tx(mid) - tx(town.tile), dz = tz(mid) - tz(town.tile);
     const side = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'East' : 'West') : (dz > 0 ? 'South' : 'North');
     const names = [
@@ -303,6 +326,8 @@ export class Game {
     if (u.tiles.length) this.removePlatforms(u.tiles);
     if (u.structure) this.dropStructure(this.structures.find(s => s.id === u.structure));
     else this.unlay(u.fresh);
+    if (u.earth?.every(([i]) => movable(this, i, true))) this.shapeGround(u.earth);
+    if (u.gone) this.lay(u.gone);
     for (const [t, n] of u.cut) if (this.world.occ[t] === FREE && !this.track[t] && !this.shade[t]) this.world.trees[t] = n;
     this.cash += u.cost;
     (this.books.find(b => b.year === u.year) ?? this.year).building -= u.cost;
@@ -315,16 +340,16 @@ export class Game {
   refreshCover() {
     this.cover = new Map(); // tile -> station ids
     for (const st of this.stations) {
-      const area = this.areaOf(st.tiles);
+      const area = this.areaOf(st.tiles, this.companies[st.owner]);
       for (const t of area) this.cover.has(t) ? this.cover.get(t).push(st.id) : this.cover.set(t, [st.id]);
       st.area = area;
       st.links = this.linksFor(area);
       for (const c in st.links.supply) st.cargo[c] ??= { waiting: 0, rating: 0.5, lastPickup: -1 };
     }
   }
-  areaOf(tiles) {
-    const area = new Set();
-    for (const t of tiles) for (let z = -CATCHMENT; z <= CATCHMENT; z++) for (let x = -CATCHMENT; x <= CATCHMENT; x++) {
+  areaOf(tiles, co = this.co) {
+    const area = new Set(), r = co.level.reach;
+    for (const t of tiles) for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) {
       const u = tx(t) + x, v = tz(t) + z;
       if (u >= 0 && v >= 0 && u < N && v < N) area.add(v * N + u);
     }
@@ -362,7 +387,7 @@ export class Game {
     const dist = Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
     const late = Math.max(0, days - c.patience) / c.patience;
     const nice = (cargo === 'passengers' ? 1 + 0.12 * co.level.comfort : 1) * (co.level.pay[cargo] ?? 1);
-    return Math.round(n * dist * c.rate * nice * this.farePolicy(cargo, co).pay * Math.max(0.25, 1 - late * 0.6));
+    return Math.round(n * dist * c.rate * FARE_LEVEL * nice * this.farePolicy(cargo, co).pay * Math.max(0.25, 1 - late * 0.6));
   }
   centre(st) {
     let x = 0, z = 0;
@@ -377,7 +402,7 @@ export class Game {
     const n = key => this.best(key, co), done = key => n(key) + 1;
     const L = co.level = {
       station: STATIONS[Math.max(0, n('station'))], signals: this.has('signals', co), study: Object.fromEntries(Object.keys(FIELDS).map(f => [f, 1])), pay: {},
-      draw: 1, fix: 1, track: 1, interest: 1, bridgeCost: 1, tunnelCost: 1,
+      reach: CATCHMENT + done('reach'), draw: 1, fix: 1, track: 1, interest: 1, bridgeCost: 1, tunnelCost: 1,
       rail: n('rail'), wagon: n('wagon'), bridge: n('bridge'), tunnel: n('tunnel'), wires: this.has('wires', co),
       power: 1 + 0.15 * done('power'), comfort: done('comfort'), load: 1 + 0.7 * done('load'),
       build: 1 - 0.09 * done('build'), run: 1 - 0.12 * done('run'), care: 1 - 0.18 * done('care'), life: 1 + 0.2 * done('life'), faults: 0.67 ** done('life'), shop: 1 - 0.09 * done('shop'),
@@ -471,6 +496,7 @@ export class Game {
       co.tech.push(id);
       this.levels(co);
       if (id === 'wires') this.version++;
+      if (id.startsWith('reach:')) { this.refreshCover(); this.changed('stations'); }
       this.emit('invented', { tech: TECH[id], company: co });
     }
   }
@@ -481,7 +507,7 @@ export class Game {
   worth(tr) { return Math.round(tr.value * 0.5 * (1 - 0.8 * Math.min(1, tr.wear)) / 10) * 10; }
   // Years a new train lasts on this maintenance budget.
   lifespan(care, co = this.co) { return LIFESPAN * co.level.life / CARE[care].wear; }
-  runningCost(loco, care, co = this.co) { const u = ENGINES[loco].upkeep / 2; return u * co.level.run + u * CARE[care].cost * co.level.care; } // a year
+  runningCost(loco, care, co = this.co) { const u = ENGINES[loco].upkeep / 2 * wages(this.date.year); return u * co.level.run + u * CARE[care].cost * co.level.care; } // a year
   setCare(care, id) { // for one train, or for all of them and any bought later
     if (id) { this.train(id).care = care; return {}; }
     this.co.care = care;
@@ -726,12 +752,12 @@ export class Game {
     for (const [t, ids] of this.cover) if (this.world.occ[t] === HOUSE) this.give(ids, 'passengers', this.world.house[t] * 3.2 / 30);
   }
   newMonth() {
-    const pieces = new Array(this.companies.length).fill(0);
+    const pieces = new Array(this.companies.length).fill(0), wage = wages(this.date.year);
     for (const o of this.own) if (o) pieces[o - 1]++;
     for (const co of this.companies) {
       const out = this.trainsOf(co).filter(t => t.state !== 'yard');
-      this.spend('running', Math.round((pieces[co.id] * COST.upkeep * co.level.track + out.reduce((n, t) => n + ENGINES[t.loco].upkeep / 24, 0)) * co.level.run), co);
-      this.spend('maintenance', Math.round(out.reduce((n, t) => n + ENGINES[t.loco].upkeep / 24 * CARE[t.care].cost, 0) * co.level.care), co);
+      this.spend('running', Math.round((pieces[co.id] * COST.upkeep * co.level.track + this.stationsOf(co).reduce((n, s) => n + s.tiles.length, 0) * COST.staff + out.reduce((n, t) => n + ENGINES[t.loco].upkeep / 24, 0)) * co.level.run * wage), co);
+      this.spend('maintenance', Math.round(out.reduce((n, t) => n + ENGINES[t.loco].upkeep / 24 * CARE[t.care].cost, 0) * co.level.care * wage), co);
       if (co.loan) this.spend('interest', Math.round(co.loan * LOAN_RATE * co.level.interest / 12), co);
     }
     for (const w of this.world.industries) {
@@ -749,7 +775,25 @@ export class Game {
       for (let i = 0; i < n; i++) grew = growTown(this.world, town, this.rand, t => this.covered(t)) >= 0 || grew;
     }
     if (grew) { this.refreshCover(); this.changed('town'); }
+    for (const co of this.companies.slice(1)) if (co.cash < (this.trainsOf(co).length ? -60000 : -5000)) this.bankrupt(co);
     if (this.me.cash < 0) this.news('The company is overdrawn. Borrow money or sell a train.', true);
+  }
+
+  // A rival that runs out of money loses everything it built, and new owners try again later.
+  bankrupt(co) {
+    for (const t of this.trainsOf(co)) releaseAll(this, t);
+    this.trains = this.trains.filter(t => t.owner !== co.id);
+    for (const s of this.structures.filter(o => o.owner === co.id)) this.dropStructure(s);
+    this.removePlatforms(this.stationsOf(co).flatMap(s => s.tiles));
+    const pieces = [];
+    this.own.forEach((o, i) => { if (o === co.id + 1) pieces.push([Math.floor(i / 6), i % 6]); });
+    this.unlay(pieces);
+    if (co.institute !== null) { this.world.occ[co.institute] = FREE; co.institute = null; }
+    co.lab.list = []; co.loan = 0;
+    co.cash = STARTS[FIRST_YEAR] * (1 + (this.date.year - FIRST_YEAR) / 90);
+    co.plan = { next: this.day + 500, lines: [] };
+    this.changed('stations');
+    this.news(`${co.name} has gone bankrupt. Its line is pulled up, and new owners will start again.`);
   }
 
   // New kinds of works open as the years go by.
