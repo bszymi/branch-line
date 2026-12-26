@@ -1,6 +1,7 @@
 // Ties the game, the 3D view and the interface together, and handles input.
 import { Game, TICK } from './sim/game.js';
 import { NS, PIECES, tx, tz } from './sim/grid.js';
+import { edgePush } from './edges.js';
 import { picture } from './view/pictures.js';
 import { BRIDGES, TUNNELS, ENGINES, BUDGETS, STATIONS, MAX_TRACKS } from './sim/data.js';
 import { HOUSE, ROAD, WORKS, LAB, nearestTown } from './sim/world.js';
@@ -24,7 +25,7 @@ class App {
 
   constructor(saved) {
     const prefs = store.get(PREFS) ?? {};
-    this.cycle = prefs.cycle ?? !calm; this.names = prefs.names ?? true; this.hideGuide = prefs.hideGuide ?? false;
+    this.cycle = prefs.cycle ?? !calm; this.names = prefs.names ?? true; this.edges = prefs.edges ?? true; this.hideGuide = prefs.hideGuide ?? false;
     this.canvas = $('view');
     this.stage = new Stage(this.canvas);
     this.ui = new UI(this);
@@ -47,7 +48,7 @@ class App {
     this.stage.look(spot.x, spot.z, 46);
     this.setTool('look');
   }
-  savePrefs() { store.set(PREFS, { cycle: this.cycle, names: this.names, hideGuide: this.hideGuide }); }
+  savePrefs() { store.set(PREFS, { cycle: this.cycle, names: this.names, edges: this.edges, hideGuide: this.hideGuide }); }
   save() { store.set(SAVE, this.game.save()); }
 
   loop(now) {
@@ -92,6 +93,25 @@ class App {
     if (k.has('e')) w.yaw += dt * 1.6;
     if (k.has('=') || k.has('+')) w.dist *= 1 - dt * 1.4;
     if (k.has('-')) w.dist *= 1 + dt * 1.4;
+    this.pushMap(dt);
+    // The ground moves under a still mouse, so look again at what it points to.
+    const now = this.stage.now, m = this.mouse;
+    if (m?.map && this.tool !== 'look' && (!this.drag || this.drag.mode === 'build') && Math.abs(now.x - w.x) + Math.abs(now.z - w.z) + Math.abs(now.yaw - w.yaw) + Math.abs(now.dist - w.dist) > 0.01) {
+      const { tile } = this.view.pick(m.x, m.y);
+      if (tile !== this.hover) { this.hover = tile; this.preview(m.x, m.y); }
+    }
+  }
+  // Hold the mouse near an edge and the map moves that way. It takes a moment to start,
+  // so that crossing the edge on the way to a button does nothing.
+  pushMap(dt) {
+    const m = this.mouse, busy = !m?.free || !this.edges || this.shopping || this.labOpen || (this.drag && this.drag.mode !== 'build');
+    const p = busy ? null : edgePush(m.x, m.y, innerWidth, innerHeight, $('hud').offsetHeight);
+    if (!p || (!p.x && !p.y)) { this.pushed = 0; return; }
+    this.pushed = (this.pushed ?? 0) + dt;
+    const v = 800 * dt * Math.min(1, Math.max(0, (this.pushed - 0.12) / 0.25));
+    if (!v) return;
+    this.follow = null;
+    this.stage.pan(-p.x * v, -p.y * v);
   }
 
   // ---- Tools and panels ----
@@ -221,6 +241,7 @@ class App {
       newMap: () => { if (keep !== 'newMap') { this.confirm = 'newMap'; return; } this.hideGuide = false; this.start(new Game((Math.random() * 1e9) | 0, this.fresh)); this.save(); },
       cycle: () => { this.cycle = el.checked; this.time = 0; this.savePrefs(); },
       names: () => { this.names = el.checked; this.savePrefs(); },
+      edges: () => { this.edges = el.checked; this.savePrefs(); },
     };
     actions[name]?.();
     this.ui.refresh();
@@ -402,6 +423,13 @@ class App {
     };
     c.addEventListener('pointerup', e => end(e));
     c.addEventListener('pointercancel', e => end(e, true));
+    // free: over the map or an empty part of the top bar, not over a button or a panel.
+    addEventListener('pointermove', e => {
+      const map = e.target === c, bar = e.target.closest?.('#hud') && !e.target.closest('button');
+      this.mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY, map, free: map || !!bar } : null;
+    }, true);
+    document.documentElement.addEventListener('pointerleave', () => { this.mouse = null; });
+    addEventListener('blur', () => { this.mouse = null; });
     c.addEventListener('pointerleave', () => { if (!ps.size) { this.hover = -1; this.preview(); this.ui.tip(''); } });
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('wheel', e => {

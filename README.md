@@ -26,7 +26,7 @@ Then open http://localhost:5199. There is nothing to install or build. The game 
 
 | | |
 |---|---|
-| Move the map | Drag, or arrow keys |
+| Move the map | Hold the mouse near an edge, drag, or use the arrow keys |
 | Turn the map | Right-drag, Q and E, or the buttons at the bottom left |
 | Zoom | Scroll, + and - |
 | Tools | T track, P station, S signals, G bridge, U tunnel, B clear, Z undo |
