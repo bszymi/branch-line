@@ -51,7 +51,8 @@ const busy = (g, list) => list.some(([t, p]) => CONFLICTS[p].some(q => g.reserve
 
 // Cheapest sensible line between two tiles, found with A*.
 // shut: ground tiles this line must keep off. beside: tiles it should run next to. ban: pieces it may not use.
-export function planTrack(g, from, to, bridge = 0, shut, beside, ban) {
+// cross: what to do at other lines. level: cross them squarely. over or under: build a bridge or a tunnel there.
+export function planTrack(g, from, to, bridge = 0, shut, beside, ban, cross = 'level') {
   from = g.resolve(from); to = g.resolve(to);
   const free = t => t >= NN || (g.world.occ[t] === FREE && !g.shade[t] && !shut?.has(t));
   if (!free(from) || !free(to)) return { error: free(from) ? 'Something is in the way here' : 'Something is in the way where the line starts', blocked: !free(from), fresh: [] };
@@ -69,6 +70,7 @@ export function planTrack(g, from, to, bridge = 0, shut, beside, ban) {
     if (isWet(h, t)) c += 3;
     if (g.world.trees[t]) c += 0.15;
     if (beside && !beside.has(t)) c += 0.4;
+    if (cross !== 'level' && p < 2 && PIECES.some((_, q) => q < 2 && q !== p && g.track[t] >> q & 1)) return -1;
     if (g.track[t]) c += points(g, t) || looseEnd(g, t, a) || looseEnd(g, t, b) ? 6 : 1.2;
     return c;
   };
@@ -83,6 +85,24 @@ export function planTrack(g, from, to, bridge = 0, shut, beside, ban) {
     const s = step(from, a, b);
     best.set(s, c); open.push(c + guess(from), s);
   }
+  // Leaps over or under other lines. Landing steps are numbered in the layer of the bridge or tunnel.
+  const leaps = new Map(), layer = cross === 'over' ? OVER : UNDER, kind = cross === 'over' ? bridge : g.best('tunnel');
+  const landings = (n, d) => { // every short bridge or tunnel that starts in tile n, heads for d and clears a line
+    const out = [], tiles = [];
+    for (let u = n, line = -1; u >= 0 && tiles.length < 12; u = neighbour(u, d)) {
+      if (shut?.has(u) || (tiles.length && u === to)) break;
+      tiles.push(u);
+      if (g.track[u]) line = tiles.length - 1;
+      if (line === 0) break; // it must start on clear ground
+      if (line < 0 ? tiles.length > 5 : false) break; // no line near enough
+      if (line < 0 || g.track[u] || tiles.length < 3) continue;
+      if (tiles.length - line > 6) break; // well clear of it by now
+      const p = cross === 'over' ? planBridge(g, n, u, kind) : planUnder(g, n, u, kind);
+      if (!p.error || p.error === 'Not enough money') out.push(p);
+      if (out.length > 1) break;
+    }
+    return out;
+  };
   let goal = -1;
   const closed = new Set();
   while (open.size) {
@@ -91,8 +111,12 @@ export function planTrack(g, from, to, bridge = 0, shut, beside, ban) {
     closed.add(s);
     const t = stepTile(s), a = stepIn(s), b = stepOut(s);
     if (t === to) { goal = s; break; }
-    const n = g.next(t, b);
+    const n = leaps.has(s) ? g.resolve(neighbour(groundOf(t), b)) : g.next(t, b);
     if (n < 0) continue;
+    if (cross !== 'level' && kind >= 0 && n < NN && turn(a, b, b) >= 0) for (const p of landings(n, b)) {
+      const m = step(p.tiles.at(-1), opp(b), b), cost = best.get(s) + p.tiles.length * 1.3 + 3 + turn(a, b, b) * 0.35;
+      if (cost < (best.get(m) ?? Infinity)) { best.set(m, cost); prev.set(m, s); leaps.set(m, p); open.push(cost + guess(p.tiles.at(-1)), m); }
+    }
     for (let c = 0; c < 4; c++) {
       const k = turn(a, b, c);
       if (k < 0) continue;
@@ -104,21 +128,26 @@ export function planTrack(g, from, to, bridge = 0, shut, beside, ban) {
       if (cost < (best.get(m) ?? Infinity)) { best.set(m, cost); prev.set(m, s); open.push(cost + guess(n), m); }
     }
   }
-  if (goal < 0) return { error: 'No way through', fresh: [] };
+  if (goal < 0) return { error: cross === 'over' ? 'No room for a bridge this way' : cross === 'under' ? 'No room for a tunnel this way' : 'No way through', fresh: [] };
 
-  const steps = [];
-  for (let s = goal; s !== undefined; s = prev.get(s)) steps.unshift(s);
+  const steps = [], structures = [];
+  for (let s = goal; s !== undefined; s = prev.get(s)) {
+    const leap = leaps.get(s);
+    if (!leap) { steps.unshift(s); continue; }
+    steps.unshift(...leap.tiles.map(t => step(t, stepIn(s), stepOut(s))));
+    structures.unshift(leap);
+  }
   let cost = 0, run = 0, longest = 0;
-  const fresh = [];
+  const fresh = [], raised = new Set(structures.flatMap(p => p.tiles));
   for (const s of steps) {
-    const t = stepTile(s), p = stepPiece(s), isNew = !g.mine(t, p);
+    const t = stepTile(s), p = stepPiece(s), isNew = !g.mine(t, p) && !raised.has(t);
     run = isNew && isWet(h, t) ? run + 1 : 0;
     longest = Math.max(longest, run);
     if (!isNew) continue;
     fresh.push([t, p]);
     cost += pieceCost(g, t, p, bridge);
   }
-  const plan = { steps, fresh, cost: tidy(g, cost), wet: longest, bridge };
+  const plan = { steps, fresh, structures, cost: tidy(g, cost) + structures.reduce((n, p) => n + p.cost, 0), wet: longest, bridge };
   if (!fresh.length) plan.error = 'Track is already here';
   else if (busy(g, fresh)) plan.error = 'A train is using this track';
   else if (longest > BRIDGES[bridge].span) plan.error = `A ${BRIDGES[bridge].name.toLowerCase()} can cross ${BRIDGES[bridge].span} tiles of water, not ${longest}`;
@@ -144,11 +173,11 @@ function row(steps, ok) {
 
 // Several tracks side by side. With join they fan out from one line and come together again.
 // With signals, neighbouring tracks run in opposite directions.
-export function planTracks(g, from, to, bridge = 0, { lanes = 1, join = true, signals = true } = {}) {
-  const first = planTrack(g, from, to, bridge);
+export function planTracks(g, from, to, bridge = 0, { lanes = 1, join = true, signals = true, cross = 'level' } = {}) {
+  const first = planTrack(g, from, to, bridge, undefined, undefined, undefined, cross);
   first.signals = [];
   if (lanes < 2 || first.error && first.error !== 'Not enough money') return first;
-  const runs = [first.steps], fresh = [...first.fresh], temp = [], money = [first.cost];
+  const runs = [first.steps], fresh = [...first.fresh], temp = [], money = [first.cost], structures = [...first.structures], was = g.structures;
   const isNew = s => first.fresh.some(([t, p]) => t === stepTile(s) && p === stepPiece(s));
   const a = first.steps.findIndex(isNew), z = first.steps.findLastIndex(isNew);
   const lay = list => { for (const [t, p] of list) { g.track[t] |= 1 << p; g.own[t * 6 + p] = g.co.id + 1; temp.push([t, p]); } };
@@ -159,7 +188,13 @@ export function planTracks(g, from, to, bridge = 0, { lanes = 1, join = true, si
   const ban = (t, p) => old.has(t) && !first.steps.some(s => stepTile(s) === t && stepPiece(s) === p);
   if (join && z - a < 8) error = 'Too short to spread into several tracks';
   // Lay each one for a moment, so the next is planned around it, then take them all up again.
-  lay(first.fresh);
+  const raise = list => { // bridges and tunnels too, so that the next track sees them
+    if (!list.length) return;
+    g.structures = [...g.structures, ...list.map(p => ({ ...p, owner: g.co.id }))];
+    for (const p of list) lay(p.fresh);
+    g.shapeStructures();
+  };
+  lay(first.fresh); raise(first.structures);
   const shut = new Set(first.steps.filter((_, i) => !join || (i > a + 1 && i < z - 1)).map(stepTile));
   const dx = Math.sign(tx(to) - tx(from)), dz = Math.sign(tz(to) - tz(from)), steep = Math.abs(tz(to) - tz(from)) > Math.abs(tx(to) - tx(from));
   const side = dx && dz ? [-dx, dz] : steep ? [1, 0] : [0, 1]; // across the general direction
@@ -169,15 +204,15 @@ export function planTracks(g, from, to, bridge = 0, { lanes = 1, join = true, si
     const beside = new Set();
     for (const s of runs.at(-1)) for (let d = 0; d < 4; d++) beside.add(neighbour(stepTile(s), d));
     let next = null;
-    if (join) next = planTrack(g, from, to, bridge, shut, beside, ban);
+    if (join) next = planTrack(g, from, to, bridge, shut, beside, ban, cross);
     else for (const way of sign ? [sign] : [1, -1]) {
       const u = shift(from, way * k), v = shift(to, way * k);
       if (u < 0 || v < 0) continue;
-      const p = planTrack(g, u, v, bridge, shut, beside);
+      const p = planTrack(g, u, v, bridge, shut, beside, undefined, cross);
       if (p.steps && (!p.error || p.error === 'Not enough money') && (!next || p.cost < next.cost)) { next = p; sign = way; }
     }
     if (!next?.steps || !next.fresh.length || (next.error && next.error !== 'Not enough money')) { error = `No room for ${lanes} tracks here`; break; }
-    lay(next.fresh);
+    lay(next.fresh); raise(next.structures); structures.push(...next.structures);
     fresh.push(...next.fresh); money.push(next.cost); runs.push(next.steps);
     const mine = next.steps.filter(s => next.fresh.some(([t, p]) => t === stepTile(s) && p === stepPiece(s)));
     mine.forEach((s, i) => { if (!join || (i > 1 && i < mine.length - 2)) shut.add(stepTile(s)); });
@@ -190,8 +225,9 @@ export function planTracks(g, from, to, bridge = 0, { lanes = 1, join = true, si
     runs.forEach((r, i) => posts.push(...row(i % 2 ? r.map(stepBack).reverse() : r, ok)));
   }
   for (const [t, p] of temp) { g.track[t] &= ~(1 << p); g.own[t * 6 + p] = 0; }
+  if (g.structures !== was) { g.structures = was; g.shapeStructures(); }
   const cost = money.reduce((n, c) => n + c, 0) + posts.length * COST.signal;
-  return { steps: first.steps, runs, fresh, signals: posts, cost, bridge, lanes, ...(error ? { error } : cost > g.cash ? { error: 'Not enough money' } : {}) };
+  return { steps: first.steps, runs, fresh, structures, signals: posts, cost, bridge, lanes, ...(error ? { error } : cost > g.cash ? { error: 'Not enough money' } : {}) };
 }
 
 // Signals along your own line from one tile to another, for trains going that way.
@@ -465,10 +501,10 @@ export function planBridge(g, a, b, type) {
     if (g.track[t + OVER * NN]) error ??= 'Another bridge is in the way';
     const occ = g.world.occ[t];
     if (occ !== FREE && occ !== ROAD) error ??= 'Bridges cannot pass over buildings';
-    const need = highest(g, t) + (g.track[t] ? 2 : occ === ROAD ? 1 : 0);
+    const need = highest(g, t) + (g.track[t] || g.mouth[t + UNDER * NN] ? 2 : occ === ROAD ? 1 : 0);
     if (i > 0) least[i] = Math.max(least[i], need);
     if (i < n - 1) least[i + 1] = Math.max(least[i + 1], need);
-    if (g.track[t] && (i === 0 || i === n - 1)) error ??= 'Leave room for the ends of the bridge';
+    if ((g.track[t] || g.shade[t]) && (i === 0 || i === n - 1)) error ??= 'Leave room for the ends of the bridge';
   });
   const top = Math.max(...least);
   const heights = least.map((_, i) => Math.min(top, start + i, end + n - i));
@@ -481,6 +517,26 @@ export function planBridge(g, a, b, type) {
   if (n > B.span) error ??= `A ${B.name.toLowerCase()} can be ${B.span} tiles long, not ${n}`;
   if (plan.cost > g.cash) error ??= 'Not enough money';
   if (error) plan.error = error;
+  return plan;
+}
+
+// A tunnel dug straight down and up again, to pass under lines, buildings or water on level ground.
+export function planUnder(g, a, b, type) {
+  const { tiles, axis, d } = straight(groundOf(a), groundOf(b)), h = g.world.h, n = tiles.length;
+  if (type < 0) return { error: 'Your institute has to learn tunnelling first', cost: 0, fresh: [], tiles: [], ground: tiles };
+  const T = TUNNELS[type], start = edgeHeight(h, tiles[0], opp(d)), end = edgeHeight(h, tiles[n - 1], d);
+  const lowest = tiles.map(t => Math.min(...corners(h, t)));
+  const most = Array.from({ length: n + 1 }, (_, i) => (i === 0 ? start : i === n ? end : Math.min(i > 1 ? lowest[i - 1] : 9, i < n - 1 ? lowest[i] : 9) - 1)); // a level of earth above it
+  const floor = Math.min(...most), heights = most.map((_, i) => Math.max(floor, start - i, end - n + i));
+  const plan = { ...structure('tunnel', UNDER, type, tiles, axis, d, heights), cost: tidy(g, n * (T.cost * g.co.level.tunnelCost + COST.track)) };
+  const mouths = [tiles[0], tiles[n - 1]];
+  if (n < 3) plan.error = 'Drag at least three tiles';
+  else if (mouths.some(t => g.world.occ[t] !== FREE || g.track[t] || g.shade[t])) plan.error = 'Something is in the way at the entrance';
+  else if (mouths.some(t => isWet(h, t))) plan.error = 'The entrances need dry land';
+  else if (tiles.some(t => g.track[t + UNDER * NN])) plan.error = 'Another tunnel is in the way';
+  else if (heights.some((v, i) => v > most[i])) plan.error = 'Make it longer, so it has room to go down';
+  else if (n > T.span) plan.error = `A ${T.name.toLowerCase()} can be ${T.span} tiles long, not ${n}`;
+  else if (plan.cost > g.cash) plan.error = 'Not enough money';
   return plan;
 }
 

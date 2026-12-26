@@ -151,9 +151,10 @@ export function trackSoup(shape, pieces, { tint, wired = () => false, look, rise
 }
 export function portals(s, structure) {
   const m = new THREE.Matrix4(), look = TUNNELS[structure.type].look, last = structure.tiles.length - 1;
-  for (const [t, d, y] of [[structure.tiles[0], structure.d, structure.heights[0]], [structure.tiles[last], opp(structure.d), structure.heights[last + 1]]]) {
+  const h = structure.heights;
+  for (const [t, d, y, dips] of [[structure.tiles[0], structure.d, h[0], h[1] < h[0]], [structure.tiles[last], opp(structure.d), h[last + 1], h[last] < h[last + 1]]]) {
     m.makeRotationY(Math.atan2(DX[d], DZ[d])).setPosition(tx(t) + 0.5 - DX[d] / 2, y * LH, tz(t) + 0.5 - DZ[d] / 2);
-    portal(s, m, look);
+    portal(s, m, look, dips);
   }
 }
 export function allPieces(mask) {

@@ -2,11 +2,11 @@
 // Every action is done by the acting company, `g.co`: the player unless inside g.as(...).
 import { N, NN, LAYERS, UNDER, OVER, tx, tz, neighbour, opp, groundOf, chebyshev, rng } from './grid.js';
 import { generate, growTown, nearestTown, openWorks, openings, edgeHeight, corners, isWet, HOUSE, FREE, LAB } from './world.js';
-import { planTracks, planSignals, planStation, planBridge, planTunnel, planExtend, movable, platformsOf } from './track.js';
+import { planTracks, planSignals, planStation, planBridge, planTunnel, planUnder, planExtend, movable, platformsOf } from './track.js';
 import { updateTrain, spawnRoute, reserve, releaseAll, lengthOf, routeLength } from './trains.js';
 import { runRival } from './ai.js';
 import {
-  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, FARE_LEVEL, wages, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
+  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, FARE_LEVEL, RETIRE_AGE, RETIRE_AFTER, wages, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
   LOAN_STEP, LOAN_MAX, LOAN_RATE, maxWagons, wagonCarries, wagonPrice, workDone, workNeeded,
 } from './data.js';
 
@@ -29,7 +29,8 @@ const nothingCarried = () => Object.fromEntries(Object.keys(CARGO).map(c => [c, 
 const newCompany = (id, name, color, cash, year, style = null) => ({
   id, name, color, cash, loan: 0, books: [blankBooks(year)], tech: inYear(year), carried: nothingCarried(), style,
   care: STYLES[style]?.care ?? 'normal', institute: null, fares: { passengers: 0, freight: 0, ...STYLES[style]?.fares },
-  lab: { budget: 500, lanes: 3, list: [], share: {}, stalled: false }, progress: {}, plan: { next: 0, lines: [] },
+  lab: { budget: 500, lanes: id ? 3 : MAX_PROJECTS, // rivals keep to three projects at a time, you run as many as you add
+     list: [], share: {}, stalled: false }, progress: {}, plan: { next: 0, lines: [] },
 });
 
 export class Game {
@@ -68,6 +69,7 @@ export class Game {
     this.companies.forEach(c => this.levels(c));
     this.shapeStructures();
     this.refreshCover();
+    this.noteRetired(true);
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -123,6 +125,7 @@ export class Game {
   planStation(t, axis, length, lanes, join) { return planStation(this, t, axis, length, lanes, join); }
   planBridge(a, b, type) { return planBridge(this, a, b, type); }
   planTunnel(t, type, d) { return planTunnel(this, t, type, d); }
+  planUnder(a, b, type) { return planUnder(this, a, b, type); }
 
   cut(t, list) { if (this.world.trees[t]) { list.push([t, this.world.trees[t]]); this.world.trees[t] = 0; } }
   lay(fresh, bridge = 0) {
@@ -152,9 +155,9 @@ export class Game {
   buildTrack(a, b, bridge = 0, opts) { // opts: { lanes, join, signals } for several tracks side by side
     const plan = this.planTrack(a, b, bridge, opts);
     if (plan.error) return plan;
-    const laid = this.lay(plan.fresh, bridge);
+    const laid = this.lay(plan.fresh, bridge), ids = plan.structures.map(p => this.raise(p, laid));
     for (const [t, p, way] of plan.signals) this.signal[t * 6 + p] = way;
-    this.built(plan, laid);
+    this.built(plan, laid, { structures: ids });
     this.changed('track');
     return plan;
   }
@@ -185,15 +188,20 @@ export class Game {
     if (this.stationAt[t] >= 0) return { error: 'Platforms already hold trains, so they need no signal' };
     return { t, p: list[0] };
   }
-  buildStructure(plan) {
-    if (plan.error) return plan;
+  raise(plan, laid) { // put up one bridge or tunnel, adding what it changed to laid
     const id = this.nextId++;
     this.structures.push({ id, kind: plan.kind, type: plan.type, owner: this.co.id, d: plan.d, axis: plan.axis, tiles: plan.tiles, heights: plan.heights });
-    const laid = this.lay(plan.fresh);
+    laid.fresh = [...laid.fresh, ...this.lay(plan.fresh).fresh];
     for (const t of plan.tiles) this.span[t] = plan.type + 1;
     this.shapeStructures();
     for (const t of plan.ground) if (this.shade[t]) this.cut(t, laid.cut);
-    this.built(plan, laid, { structure: id });
+    return id;
+  }
+  buildUnder(a, b, type) { return this.buildStructure(this.planUnder(a, b, type)); }
+  buildStructure(plan) {
+    if (plan.error) return plan;
+    const laid = { fresh: [], cut: [], spans: [] };
+    this.built(plan, laid, { structures: [this.raise(plan, laid)] });
     this.changed('track');
     return plan;
   }
@@ -288,7 +296,7 @@ export class Game {
       const s = this.structureAt(u);
       if (s.tiles.some(held)) return { error: 'A train is using this track' };
       this.dropStructure(s);
-      this.undoStack = this.undoStack.filter(e => e.structure !== s.id);
+      this.undoStack = this.undoStack.filter(e => !e.structures?.includes(s.id));
       this.changed('stations');
       return {};
     }
@@ -324,8 +332,8 @@ export class Game {
     if (held) return { error: held };
     this.undoStack.pop();
     if (u.tiles.length) this.removePlatforms(u.tiles);
-    if (u.structure) this.dropStructure(this.structures.find(s => s.id === u.structure));
-    else this.unlay(u.fresh);
+    for (const id of u.structures ?? []) this.dropStructure(this.structures.find(s => s.id === id));
+    this.unlay(u.fresh);
     if (u.earth?.every(([i]) => movable(this, i, true))) this.shapeGround(u.earth);
     if (u.gone) this.lay(u.gone);
     for (const [t, n] of u.cut) if (this.world.occ[t] === FREE && !this.track[t] && !this.shade[t]) this.world.trees[t] = n;
@@ -498,11 +506,22 @@ export class Game {
       if (id === 'wires') this.version++;
       if (id.startsWith('reach:')) { this.refreshCover(); this.changed('stations'); }
       this.emit('invented', { tech: TECH[id], company: co });
+      if (!co.id && id.startsWith('engine:')) this.noteRetired();
     }
   }
 
   // ---- Trains ----
   engines(co = this.co) { return Object.keys(ENGINES).filter(k => this.has(`engine:${k}`, co)); }
+  retired(k, co = this.co) {
+    const e = ENGINES[k];
+    return this.date.year - e.year >= RETIRE_AGE && this.engines(co).filter(o => ENGINES[o].year > e.year && ENGINES[o].speed >= e.speed && ENGINES[o].pull >= e.pull).length >= RETIRE_AFTER;
+  }
+  forSale(co = this.co) { return this.engines(co).filter(k => !this.retired(k, co)); }
+  noteRetired(quiet) { // tell the player when an engine leaves the showroom
+    const now = this.engines(this.me).filter(k => this.retired(k, this.me)), was = this.gone ?? [];
+    this.gone = now;
+    if (!quiet) for (const k of now) if (!was.includes(k)) this.news(`The ${ENGINES[k].name} is no longer made. Trains that use it keep running.`);
+  }
   quote(loco, cargo, wagons, gen = this.co.level.wagon) { return Math.round((ENGINES[loco].cost + wagons * wagonPrice(cargo, gen)) * this.co.level.shop / 10) * 10; }
   worth(tr) { return Math.round(tr.value * 0.5 * (1 - 0.8 * Math.min(1, tr.wear)) / 10) * 10; }
   // Years a new train lasts on this maintenance budget.
@@ -539,6 +558,7 @@ export class Game {
   canCarry(cargo, co = this.co) { return !NEEDED_FOR[cargo] || this.has(NEEDED_FOR[cargo], co); }
   buyTrain({ loco, cargo, wagons, gen = this.co.level.wagon, orders }) {
     if (!this.has(`engine:${loco}`)) return { error: 'This engine has not been invented yet' };
+    if (this.retired(loco)) return { error: `The ${ENGINES[loco].name} is no longer made` };
     if (!this.canCarry(cargo)) return { error: `Develop ${TECH[NEEDED_FOR[cargo]].name.toLowerCase()} first` };
     if (wagons < 1) return { error: 'Add at least one wagon' };
     const price = this.quote(loco, cargo, wagons, gen);
@@ -607,6 +627,7 @@ export class Game {
     const tr = this.train(id);
     spec = { gen: this.co.level.wagon, ...spec };
     if (!this.has(`engine:${spec.loco}`)) return { error: 'This engine has not been invented yet' };
+    if (spec.loco !== tr.loco && this.retired(spec.loco)) return { error: `The ${ENGINES[spec.loco].name} is no longer made` };
     if (!this.canCarry(spec.cargo)) return { error: `Develop ${TECH[NEEDED_FOR[spec.cargo]].name.toLowerCase()} first` };
     if (spec.wagons < 1) return { error: 'Add at least one wagon' };
     if (tr.orders.length && spec.wagons > this.wagonLimit(tr.orders.map(o => this.station(o)))) return { error: 'Too long for the platforms on its route' };
@@ -713,6 +734,7 @@ export class Game {
       }
       for (const t of this.trains) { t.lastYear = t.earned; t.earned = 0; }
       this.emit('year', { year: date.year });
+      this.noteRetired();
     }
   }
   give(ids, cargo, amount) { // customers choose between the stations in reach; returns what was taken
@@ -841,6 +863,7 @@ export class Game {
     for (const s of g.stations) for (const t of s.tiles) g.stationAt[t] = s.id;
     for (const t of g.trains) reserve(g, t, t.route);
     for (const c of g.companies) c.tech = rounded(c.tech);
+    g.companies[0].lab.lanes = MAX_PROJECTS;
     g.setup();
     return g;
   }

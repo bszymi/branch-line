@@ -19,7 +19,7 @@ const store = {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 class App {
-  tool = 'look'; speed = 1; axis = NS; length = 3; lanes = 1; join = true; tracks = 1; joinTracks = true; withSignals = true; kind = { bridge: 0, tunnel: 0 }; anchor = -1; hover = -1; panel = null; follow = null; confirm = null;
+  tool = 'look'; speed = 1; axis = NS; length = 3; lanes = 1; join = true; tracks = 1; joinTracks = true; withSignals = true; crossing = 'level'; kind = { bridge: 0, tunnel: 0 }; anchor = -1; hover = -1; panel = null; follow = null; confirm = null;
   shopping = null; labOpen = false; stops = []; lastBuy = { cargo: 'coal', wagons: 4 }; fresh = { year: 1830, rivals: 2 };
   pointers = new Map(); keys = new Set(); left = 0; since = 0; sinceSave = 0; time = 0;
 
@@ -145,9 +145,9 @@ class App {
     this.lanes = Math.min(most.lanes, Math.max(1, lanes)); this.length = Math.min(most.length, Math.max(2, length));
     this.preview();
   }
-  get laying() { return { lanes: this.tracks, join: this.joinTracks, signals: this.withSignals }; }
+  get laying() { return { lanes: this.tracks, join: this.joinTracks, signals: this.withSignals, cross: this.crossing }; }
   shop(spec) {
-    const g = this.game, all = g.engines();
+    const g = this.game, all = g.forSale();
     this.panel = null; this.labOpen = false;
     this.shopping = spec ?? { ...this.lastBuy, loco: all.at(-1), gen: g.best('wagon') };
   }
@@ -179,10 +179,10 @@ class App {
       closeShop: () => { this.shopping = null; },
       closeLab: () => { this.labOpen = false; },
       budget: () => { const i = BUDGETS.indexOf(g.me.lab.budget) + n; g.setBudget(BUDGETS[Math.min(BUDGETS.length - 1, Math.max(0, i))]); },
-      projects: () => g.setLanes(n),
       share: () => { const [id, d] = v.split('|'); g.setShare(id, g.shareOf(id) + Number(d)); },
       tracks: () => { this.tracks = Math.min(MAX_TRACKS, Math.max(1, this.tracks + n)); this.preview(); },
       joinTracks: () => { this.joinTracks = !this.joinTracks; this.preview(); },
+      crossing: () => { this.crossing = v; this.preview(); },
       withSignals: () => { this.withSignals = !this.withSignals; this.preview(); },
       fare: () => { const [k, f] = v.split(':'); g.me.fares[k] = Number(f); },
       care: () => { const [c, id] = v.split(':'); g.setCare(c, Number(id)); },
@@ -265,8 +265,14 @@ class App {
       if (this.anchor >= 0) marks.push({ tiles: [this.anchor], colour: '#ffc72c', opacity: 0.7 });
       if (t >= 0 && this.anchor >= 0 && t !== this.anchor) {
         const p = g.planTrack(this.anchor, t, this.kind.bridge, this.laying);
-        bad = !!p.error; pieces = p.fresh; look = BRIDGES[this.kind.bridge].look;
-        tip = p.error ? (p.cost ? `${p.error}: ${money(p.cost)}` : p.error) : `${money(p.cost)} for ${p.fresh.length} ${p.fresh.length === 1 ? 'piece' : 'pieces'}${p.signals.length ? ` and ${p.signals.length} ${p.signals.length === 1 ? 'signal' : 'signals'}` : ''}`;
+        bad = !!p.error; look = BRIDGES[this.kind.bridge].look;
+        // Bridges are drawn at their height, tunnels only shaded on the ground.
+        const built = p.structures ?? [], over = built.filter(s => s.kind === 'bridge'), under = built.filter(s => s.kind === 'tunnel');
+        pieces = [...p.fresh, ...over.flatMap(s => s.fresh)];
+        rises = [...p.fresh.map(() => undefined), ...over.flatMap(s => s.ground.map((_, i) => (s.d === PIECES[s.axis][1] ? [s.heights[i], s.heights[i + 1]] : [s.heights[i + 1], s.heights[i]])))];
+        for (const s of under) marks.push({ tiles: s.ground, colour: bad ? '#e5383b' : '#26282e', opacity: 0.45, lift: 0.05 });
+        const count = (n, one) => (n ? `, ${n} ${one}${n > 1 ? 's' : ''}` : '');
+        tip = p.error ? (p.cost ? `${p.error}: ${money(p.cost)}` : p.error) : `${money(p.cost)} for ${p.fresh.length} ${p.fresh.length === 1 ? 'piece' : 'pieces'}${count(over.length, 'bridge')}${count(under.length, 'tunnel')}${p.signals.length ? ` and ${p.signals.length} ${p.signals.length === 1 ? 'signal' : 'signals'}` : ''}`;
         if (p.signals.length) marks.push({ tiles: p.signals.map(s => s[0]), colour: '#ffc72c', opacity: 0.7, lift: 0.05 });
       }
       if (t >= 0) marks.push({ tiles: [t], colour: bad ? '#e5383b' : '#ffffff', opacity: 0.5 });
@@ -295,10 +301,11 @@ class App {
     } else if (this.tool === 'tunnel') {
       for (const s of g.structures) if (s.kind === 'tunnel') marks.push({ tiles: s.tiles.map(u => u % 4096), colour: '#26282e', opacity: 0.35 });
       if (t >= 0) {
-        const p = g.planTunnel(t, this.kind.tunnel);
-        bad = !!p.error;
-        marks.push({ tiles: p.ground, colour: bad ? '#e5383b' : '#ffc72c', opacity: 0.6, lift: 0.05 });
-        tip = p.error ?? `${money(p.cost)} for ${p.ground.length} tiles, ${mph(TUNNELS[p.type].limit)}`;
+        const p = this.anchor >= 0 && t !== this.anchor ? g.planUnder(this.anchor, t, this.kind.tunnel) : g.planTunnel(t, this.kind.tunnel);
+        const waiting = p.error && !p.cost && this.kind.tunnel >= 0 && (this.anchor < 0 || t === this.anchor); // level ground, where a drag may begin
+        bad = !!p.error && !waiting;
+        marks.push({ tiles: waiting ? [t] : p.ground, colour: bad ? '#e5383b' : '#ffc72c', opacity: 0.6, lift: 0.05 });
+        tip = waiting ? 'Drag from here to go under something' : p.error ?? `${money(p.cost)} for ${p.ground.length} tiles, ${mph(TUNNELS[p.type].limit)}`;
       }
     } else if (this.tool === 'station' && t >= 0) {
       const p = g.planStation(t, this.axis, this.length, this.lanes, this.join);
@@ -323,7 +330,11 @@ class App {
   apply(t) { // a finished click or drag with a building tool
     const g = this.game;
     if (this.tool === 'station') { const r = g.buildStation(t, this.axis, this.length, this.lanes, this.join); this.result(r, r.station && `${r.station.name} is open`); }
-    if (this.tool === 'tunnel') this.result(g.buildTunnel(t, this.kind.tunnel));
+    if (this.tool === 'tunnel') {
+      if (this.anchor >= 0 && t !== this.anchor) { if (this.result(g.buildUnder(this.anchor, t, this.kind.tunnel))) this.anchor = -1; }
+      else if (this.kind.tunnel < 0 || g.planTunnel(t, this.kind.tunnel).cost) { this.result(g.buildTunnel(t, this.kind.tunnel)); this.anchor = -1; } // a hillside: one click is enough
+      else this.anchor = t; // level ground: now choose the other end
+    }
     if (this.tool === 'signal') { this.result(g.buildSignals(this.anchor >= 0 ? this.anchor : t, t)); this.anchor = -1; }
     if (this.tool === 'bridge') {
       if (this.anchor < 0) this.anchor = t;
@@ -369,7 +380,7 @@ class App {
       this.drag = { mode, x, y, moved: false, touch: e.pointerType === 'touch', button: e.button };
       if (mode === 'build') {
         const { tile } = pickAt(x, y);
-        if (['track', 'bridge', 'signal'].includes(this.tool) && this.anchor < 0 && tile >= 0) {
+        if (['track', 'bridge', 'tunnel', 'signal'].includes(this.tool) && this.anchor < 0 && tile >= 0) {
           const no = this.tool === 'track' && this.game.planTrack(tile, tile, this.kind.bridge).blocked;
           if (no) { this.ui.toast('Start the line on open ground or at a station', true); this.drag = null; this.preview(x, y); return; }
           this.anchor = tile; this.drag.fresh = true;
@@ -416,7 +427,7 @@ class App {
       if (d.mode === 'orbit' && !d.moved) { this.anchor >= 0 ? this.anchor = -1 : this.setTool('look'); this.preview(); }
       if (d.mode === 'pan' && !d.moved && d.button === 0) this.select(pickAt(x, y));
       if (d.mode === 'build' && this.hover >= 0) {
-        if ((this.tool === 'track' || this.tool === 'bridge') && this.anchor === this.hover && !d.fresh) this.anchor = -1;
+        if (['track', 'bridge', 'tunnel'].includes(this.tool) && this.anchor === this.hover && !d.fresh) this.anchor = -1;
         else if (this.tool !== 'clear') this.apply(this.hover);
         this.preview(x, y);
         if (d.touch) setTimeout(() => this.ui.tip(''), 1500);

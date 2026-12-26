@@ -47,7 +47,7 @@ function output(g, spec, loco) {
   const load = strain({ ...spec, loco }, g.co.level);
   return haulSpeed(loco, load) * 0.6 + haulSpeed(loco, load, 0.6) * 0.8;
 }
-const pickEngine = (g, spec, cash) => g.engines().filter(k => ENGINES[k].cost < cash * 0.45).sort((a, b) => output(g, spec, b) - output(g, spec, a))[0];
+const pickEngine = (g, spec, cash) => g.forSale().filter(k => ENGINES[k].cost < cash * 0.45).sort((a, b) => output(g, spec, b) - output(g, spec, a))[0];
 
 function openLine(g, co) {
   const length = g.date.year < 1900 ? 3 : 4, wagons = (length - 1) * 2;

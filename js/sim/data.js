@@ -72,6 +72,10 @@ export const ENGINES = {
   atlas: E('Atlas Hybrid', 2012, 'diesel', 3.5, 4.8, 98000, 4200, 'Moves anything, anywhere', 'intercity'),
 };
 
+// An engine goes out of production once it is this old and you know two newer ones at least as fast and as strong.
+export const RETIRE_AGE = 25;
+export const RETIRE_AFTER = 2;
+
 // ---- Maintenance. Half of an engine's upkeep is crew and fuel, the other half is looking after it. ----
 export const LIFESPAN = 20; // years on the normal budget
 export const CARE = {

@@ -214,10 +214,13 @@ export function institute() {
 
 // ---- Tunnel mouth. Track enters at the origin and runs in along +z. ----
 const PORTAL = { timber: ['#7a5a3c', '#5d4229'], brick: ['#a4533f', '#d8cbb2'], iron: ['#8f8a80', '#5b6470'], concrete: ['#d3d1c9', '#b4b2aa'] };
-export function portal(s, matrix, look) {
+export function portal(s, matrix, look, dips) { // dips: the line goes down here, so the roof sinks into the ground behind
   const [wall, trim] = PORTAL[look];
   s.base.copy(matrix);
-  s.box(0, -0.3, 0.5, 0.56, 0.78, 0.9, wall).box(0, 0.48, 0.5, 0.64, 0.05, 0.98, trim);
+  if (dips) {
+    slab(s, [[0.05, -0.4], [0.05, 0.48], [0.2, 0.48], [1.15, -0.02], [1.15, -0.4]], 0.6, wall);
+    slab(s, [[0.16, 0.47], [0.2, 0.51], [1.2, -0.01], [1.2, -0.06]], 0.78, '#7ca548').box(0, 0.48, 0.1, 0.68, 0.05, 0.14, trim);
+  } else s.box(0, -0.3, 0.5, 0.56, 0.78, 0.9, wall).box(0, 0.48, 0.5, 0.64, 0.05, 0.98, trim);
   for (const x of [-0.36, 0.36]) s.box(x, -0.3, 0.13, 0.18, 0.62, 0.12, wall).box(x, 0.32, 0.13, 0.2, 0.04, 0.15, trim);
   s.box(0, 0, 0.04, 0.35, 0.3, 0.02, '#101114').add(new THREE.CylinderGeometry(0.175, 0.175, 0.02, 20), '#101114', 0, 0.27, 0.04, Math.PI / 2);
   for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI; s.add(new THREE.BoxGeometry(0.07, 0.055, 0.03), trim, Math.cos(a) * 0.2, 0.27 + Math.sin(a) * 0.2, 0.035, 0, 0, a + Math.PI / 2); }

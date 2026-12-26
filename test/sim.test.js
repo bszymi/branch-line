@@ -42,7 +42,7 @@ test('planned track is continuous and never turns sharply', () => {
   assert.ok(built > 20);
 });
 
-for (const [year, loco] of [[1830, 'pioneer'], [1950, 'allrounder']]) test(`the opening coal line of ${year} is affordable and earns its money back`, () => {
+for (const [year, loco] of [[1830, 'pioneer'], [1950, 'pacific']]) test(`the opening coal line of ${year} is affordable and earns its money back`, () => {
   let lines = 0;
   const report = [];
   for (const s of SEEDS) {
@@ -72,7 +72,7 @@ test('two trains share a single line without colliding, given a second platform'
   g.buildStation(second, l.a.axis, 3);
   assert.equal(g.stations.length, 2);
   assert.ok(!g.buildTrack(second, l.b.tile).error);
-  const order = { loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] };
+  const order = { loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] };
   assert.ok(!g.buyTrain(order).error);
   assert.ok(!g.buyTrain(order).error);
   assert.match(g.buyTrain(order).error, /occupied/);
@@ -85,7 +85,7 @@ test('a train with no route says so, and leaves once the gap is closed', () => {
   const l = coalLine(g);
   const gap = l.line.fresh[l.line.fresh.length >> 1][0];
   assert.ok(!g.bulldoze(gap).error);
-  const { train } = g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 2, orders: [l.A.id, l.B.id] });
+  const { train } = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 2, orders: [l.A.id, l.B.id] });
   run(g, 40);
   assert.match(train.status, /No route/);
   assert.ok(!g.buildTrack(l.a.tile, l.b.tile).error);
@@ -95,7 +95,7 @@ test('a train with no route says so, and leaves once the gap is closed', () => {
 
 test('track under or ahead of a train cannot be removed', () => {
   const g = new Game(1), l = coalLine(g);
-  g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 2, orders: [l.A.id, l.B.id] });
+  g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 2, orders: [l.A.id, l.B.id] });
   run(g, 1);
   while (g.trains[0].state !== 'running') run(g, 0.1);
   assert.match(g.bulldoze(stepTile(g.trains[0].route.at(-1))).error, /using this track/);
@@ -129,7 +129,7 @@ test('passengers travel both ways between towns, and towns grow', () => {
 
 test('a saved game carries on exactly as the original would', () => {
   const g = new Game(1), l = coalLine(g);
-  g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+  g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
   run(g, 47);
   const copy = Real.load(JSON.parse(JSON.stringify(g.save())));
   run(g, 200); run(copy, 200);
@@ -139,7 +139,7 @@ test('a saved game carries on exactly as the original would', () => {
 
 test('selling a train frees all of its track', () => {
   const g = new Game(1), l = coalLine(g);
-  g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+  g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
   run(g, 30);
   g.sellTrain(g.trains[0].id);
   assert.ok(g.reserved.every(r => r === -1));
@@ -149,8 +149,8 @@ test('selling a train frees all of its track', () => {
 test('two trains facing each other on a single line are reported, and a second platform frees them', () => {
   const g = new Game(1), l = coalLine(g);
   g.cash = 1e6;
-  const first = g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] }).train;
-  const second = g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.B.id, l.A.id] }).train;
+  const first = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] }).train;
+  const second = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.B.id, l.A.id] }).train;
   run(g, 60, checkSafe);
   assert.ok(first.jammed && second.jammed, `${first.status} / ${second.status}`);
   const side = l.a.axis === 0 ? [1, -1] : [N, -N];
@@ -180,7 +180,7 @@ test('a station with several lanes is joined up, and every lane can be reached',
     assert.ok(!out.error, out.error);
     const trains = [];
     for (let i = 0; i < lanes; i++) {
-      const r = g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [station.id, far.id] });
+      const r = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [station.id, far.id] });
       assert.ok(!r.error, r.error);
       trains.push(r.train);
     }
@@ -237,7 +237,7 @@ test('a bridge climbs over another line and both carry trains', () => {
     done++;
   }
   assert.ok(done, 'no place for a bridge');
-  g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+  g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
   run(g, 100, checkSafe);
   assert.ok(g.carried.coal > 0);
   assert.match(g.planBridge(0, NN - 1, 0).error, /tiles long|pass over|climb|way/);
@@ -246,14 +246,14 @@ test('a bridge climbs over another line and both carry trains', () => {
 // ---- Yard, upgrades and research ----
 test('trains are bought into the yard, sent out, upgraded, recalled and sold', () => {
   const g = new Game(1), l = coalLine(g);
-  const { train } = g.buyTrain({ loco: 'tank', cargo: 'coal', wagons: 2 });
+  const { train } = g.buyTrain({ loco: 'mammoth', cargo: 'coal', wagons: 2 });
   assert.equal(train.state, 'yard');
   run(g, 20);
   assert.equal(train.state, 'yard');
   assert.ok(!g.setRoute(train.id, [l.A.id, l.B.id]).error);
   while (train.state !== 'running') run(g, 0.2, checkSafe);
   assert.equal(g.refitTrain(train.id, { loco: 'titan', cargo: 'coal', wagons: 4 }).later, true);
-  assert.equal(train.loco, 'tank');
+  assert.equal(train.loco, 'mammoth');
   run(g, 60, checkSafe);
   assert.equal(train.loco, 'titan'); assert.equal(train.wagons, 4);
   assert.match(g.refitTrain(train.id, { loco: 'titan', cargo: 'coal', wagons: 9 }).error, /Too long/);
@@ -465,4 +465,32 @@ test('a railway saved by the first version still opens and runs', async () => {
   const income = () => g.me.books.reduce((n, b) => n + b.income, 0), was = income();
   run(g, 200, checkSafe);
   assert.ok(income() > was);
+});
+
+test('old engines leave the showroom once two better ones exist, and trains that use them carry on', () => {
+  const g = new Game(1, { year: 1830, rivals: 0 }), l = coalLine(g, 3), learn = id => { g.me.tech.push(id); g.levels(g.me); };
+  g.cash = 1e6;
+  const { train } = g.buyTrain({ loco: 'pioneer', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+  assert.deepEqual(g.forSale(), ['pioneer']);
+  learn('engine:hauler'); learn('engine:single');
+  g.day = 365 * 30;
+  assert.ok(g.forSale().includes('pioneer'), 'one real replacement is not enough: the Hauler is slower');
+  learn('engine:ironside');
+  g.day = 365 * 24;
+  assert.ok(g.forSale().includes('pioneer'), 'still young');
+  g.day = 365 * 25 - 1;
+  g.events.length = 0;
+  run(g, 0.5); g.newDay();
+  g.day = 365 * 25 + 1;
+  assert.deepEqual(g.forSale(), ['hauler', 'single', 'ironside']);
+  assert.match(g.buyTrain({ loco: 'pioneer', cargo: 'coal', wagons: 2 }).error, /no longer made/);
+  // Your own train may change its wagons and keep its engine, but no other train can take one.
+  assert.ok(!g.refitTrain(train.id, { loco: 'pioneer', cargo: 'coal', wagons: 3 }).error);
+  const other = g.buyTrain({ loco: 'hauler', cargo: 'coal', wagons: 2 }).train;
+  assert.match(g.refitTrain(other.id, { loco: 'pioneer', cargo: 'coal', wagons: 2 }).error, /no longer made/);
+  g.events.length = 0; g.gone = [];
+  g.noteRetired();
+  assert.match(g.events[0].text, /Pioneer is no longer made/);
+  // There is always something to buy, in every year, with everything known.
+  for (let y = 1830; y < 2050; y++) { const e = new Game(1, { year: y, rivals: 0 }); assert.ok(e.forSale().length >= 1, `${y}`); }
 });

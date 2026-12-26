@@ -27,7 +27,7 @@ test('a working station can be made wider and longer, and undo puts it back', ()
     const l = coalLine(g, 4);
     if (!l || l.line.error) continue;
     count.maps++;
-    const buy = () => g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+    const buy = () => g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
     buy().train.fullLoad = false;
     run(g, 20, checkSafe);
     for (const kind of ['wider', 'longer']) for (const st of [l.A, l.B]) {
@@ -60,7 +60,7 @@ test('every platform of a station that grew several times can be reached', () =>
     const lanes = platformsOf(g, l.A).length;
     if (lanes < 3) continue;
     built++;
-    const trains = Array.from({ length: lanes }, () => g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] }).train);
+    const trains = Array.from({ length: lanes }, () => g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] }).train);
     trains.forEach(t => { t.fullLoad = false; });
     assert.equal(new Set(trains.map(t => stepTile(t.route[0]))).size, lanes);
     const been = new Set();

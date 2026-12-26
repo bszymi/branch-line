@@ -31,7 +31,7 @@ test('four trains keep moving on two tracks, on every map', () => {
     const l = twoLines(2, { platforms: 2 }, s);
     if (!l) continue;
     const { g, A, B } = l;
-    for (const o of [[A, B], [B, A], [A, B], [B, A]]) g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: o.map(x => x.id) }).train.fullLoad = false;
+    for (const o of [[A, B], [B, A], [A, B], [B, A]]) g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: o.map(x => x.id) }).train.fullLoad = false;
     run(g, 200);
     const before = g.carried.coal;
     run(g, 60, checkSafe);
@@ -45,7 +45,7 @@ test('two tracks laid in one go run one way each, and many trains share them', (
   const { g, A, B, line } = twoLines(2, { platforms: 2 });
   assert.equal(line.runs.length, 2);
   assert.ok(line.signals.length >= 2);
-  const trains = [A, B, A, B].map((s, i) => g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: i % 2 ? [B.id, A.id] : [A.id, B.id] }));
+  const trains = [A, B, A, B].map((s, i) => g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: i % 2 ? [B.id, A.id] : [A.id, B.id] }));
   for (const t of trains) assert.ok(!t.error, t.error);
   for (const { train } of trains) train.fullLoad = false;
   let together = 0;
@@ -82,7 +82,7 @@ test('side by side tracks can also be laid without joining them', () => {
 
 test('a signal is one-way, turns round and comes off again', () => {
   const g = new Game(1), l = coalLine(g), mid = stepTile(l.line.steps[l.line.steps.length >> 1]);
-  const { train } = g.buyTrain({ loco: 'allrounder', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
+  const { train } = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 4, orders: [l.A.id, l.B.id] });
   assert.match(g.buildSignals(l.A.tiles[0]).error, /Platforms/);
   const ways = [0, 1, 2].map(() => g.buildSignals(mid).way);
   assert.deepEqual(ways, [1, 2, 0]);
