@@ -6,7 +6,7 @@ import { planTracks, planSignals, planStation, planBridge, planTunnel, planUnder
 import { updateTrain, spawnRoute, reserve, releaseAll, lengthOf, routeLength } from './trains.js';
 import { runRival } from './ai.js';
 import {
-  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, FARE_LEVEL, RETIRE_AGE, RETIRE_AFTER, wages, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
+  FIRST_YEAR, STARTS, CARGO, STATIONS, NEEDED_FOR, FARE_LEVEL, BANKRUPT, RETIRE_AGE, RETIRE_AFTER, wages, COST, INDUSTRY, ENGINES, TECH, TEAMWORK, FIELDS, MAX_PROJECTS, FARES, DEMAND, RIVALS, STYLES, CARE, LIFESPAN, WORN_OUT, REPAIR_DAYS, breakdownRisk, CATCHMENT, DAYS_PER_SECOND,
   LOAN_STEP, LOAN_MAX, LOAN_RATE, maxWagons, wagonCarries, wagonPrice, workDone, workNeeded,
 } from './data.js';
 
@@ -736,6 +736,8 @@ export class Game {
       this.emit('year', { year: date.year });
       this.noteRetired();
     }
+    // A rival without a single train left gives up sooner, as nothing could save it.
+    for (const co of this.companies) if (co.cash <= BANKRUPT || (co.id && co.cash < -5000 && !this.trainsOf(co).length)) this.bankrupt(co);
   }
   give(ids, cargo, amount) { // customers choose between the stations in reach; returns what was taken
     let moved = 0, total = 0;
@@ -797,12 +799,15 @@ export class Game {
       for (let i = 0; i < n; i++) grew = growTown(this.world, town, this.rand, t => this.covered(t)) >= 0 || grew;
     }
     if (grew) { this.refreshCover(); this.changed('town'); }
-    for (const co of this.companies.slice(1)) if (co.cash < (this.trainsOf(co).length ? -60000 : -5000)) this.bankrupt(co);
-    if (this.me.cash < 0) this.news('The company is overdrawn. Borrow money or sell a train.', true);
+    if (this.me.cash < 0) {
+      const left = this.me.cash - BANKRUPT, pounds = n => `£${Math.round(n).toLocaleString('en-GB')}`;
+      this.news(left > -BANKRUPT / 2 ? `The company is overdrawn. At ${pounds(-BANKRUPT)} in debt it goes bankrupt. ${this.me.loan < LOAN_MAX ? 'Borrow money or sell' : 'Sell'} a train.` : `Only ${pounds(left)} from bankruptcy! ${this.me.loan < LOAN_MAX ? 'Borrow money or sell' : 'Sell'} a train now.`, true);
+    }
   }
 
-  // A rival that runs out of money loses everything it built, and new owners try again later.
+  // A company that runs out of money loses everything it built. New owners start again with fresh money and what it knew.
   bankrupt(co) {
+    const lost = { trains: this.trainsOf(co).length, stations: this.stationsOf(co).length };
     for (const t of this.trainsOf(co)) releaseAll(this, t);
     this.trains = this.trains.filter(t => t.owner !== co.id);
     for (const s of this.structures.filter(o => o.owner === co.id)) this.dropStructure(s);
@@ -815,7 +820,11 @@ export class Game {
     co.cash = STARTS[FIRST_YEAR] * (1 + (this.date.year - FIRST_YEAR) / 90);
     co.plan = { next: this.day + 500, lines: [] };
     this.changed('stations');
-    this.news(`${co.name} has gone bankrupt. Its line is pulled up, and new owners will start again.`);
+    if (co.id) return this.news(`${co.name} has gone bankrupt. Its line is pulled up, and new owners will start again.`);
+    co.lab.share = {}; co.lab.stalled = false;
+    co.books = [blankBooks(this.date.year)];
+    this.undoStack = [];
+    this.emit('bankrupt', { ...lost, cash: co.cash });
   }
 
   // New kinds of works open as the years go by.

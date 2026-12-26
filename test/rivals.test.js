@@ -38,3 +38,38 @@ test('you may cross a rival line squarely, but not join it or clear it', () => {
   assert.ok(!g.bulldoze(p.fresh[0][0]).error);
 });
 
+
+test('any company £100,000 in the red goes bankrupt and loses everything, and nobody else does', () => {
+  for (const who of [0, 1]) for (const cash of [-99000, -100500]) {
+    const g = new Real(3, { year: 1950, rivals: 1 });
+    for (const c of g.companies) c.cash = 1e6;
+    const lines = [], build = co => g.as(co, () => {
+      const l = coalLine(g);
+      if (!l || l.line.error) return null;
+      const span = Array.from({ length: NN }, (_, t) => t).find(t => tx(t) > 6 && tx(t) < 50 && !g.planUnder(t, t + 3, 1).error);
+      g.buildUnder(span, span + 3, 1); g.foundInstitute();
+      const r = g.buyTrain({ loco: 'pacific', cargo: 'coal', wagons: 2, orders: [l.A.id, l.B.id] });
+      assert.ok(!r.error, r.error);
+      return l;
+    });
+    lines.push(build(g.companies[1 - who]), build(g.companies[who]));
+    assert.ok(lines[0]);
+    run(g, 3, checkSafe);
+    const co = g.companies[who], other = g.companies[1 - who], count = c => [...g.own].filter(o => o === c.id + 1).length;
+    const theirs = [count(other), g.trainsOf(other).length, g.stationsOf(other).length], knew = co.tech.length, had = count(co);
+    assert.ok(had > 3);
+    co.cash = cash; other.cash = 1e6;
+    g.events.length = 0;
+    g.newDay();
+    assert.deepEqual([count(other), g.trainsOf(other).length, g.stationsOf(other).length], theirs);
+    if (cash > -100000) { assert.equal(count(co), had); continue; }
+    assert.equal(count(co), 0); assert.equal(g.trainsOf(co).length, 0); assert.equal(g.stationsOf(co).length, 0);
+    assert.ok(!g.structures.some(s => s.owner === co.id)); assert.equal(co.institute, null); assert.equal(co.loan, 0);
+    assert.ok(co.cash > 1e5); assert.ok(co.tech.length >= knew);
+    assert.equal(g.events.some(e => e.type === 'bankrupt'), who === 0);
+    if (!who) assert.match(g.undo().error, /Nothing to undo/);
+    const again = Real.load(JSON.parse(JSON.stringify(g.save())));
+    run(again, 400, checkSafe); // life goes on, over the new year too
+    assert.ok(again.trainsOf(again.companies[1 - who]).length);
+  }
+});

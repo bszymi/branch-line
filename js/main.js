@@ -40,7 +40,7 @@ class App {
     this.view?.dispose();
     this.game = game;
     this.view = new View(this.stage, game);
-    this.lanes = 1; this.length = 3; this.full = null;
+    this.lanes = 1; this.length = 3; this.full = null; this.fallen = null;
     this.anchor = -1; this.follow = null; this.panel = null; this.shopping = null; this.labOpen = false; this.stops = [];
     for (const [k, list] of [['bridge', BRIDGES], ['tunnel', TUNNELS]]) this.kind[k] = Math.min(1, list.filter((_, i) => game.has(`${k}:${i}`)).length - 1);
     const [a, b] = game.world.industries;
@@ -82,7 +82,8 @@ class App {
       if (e.type === 'invented' && e.company.id && e.tech.id.startsWith('engine:')) this.ui.toast(`${e.company.name} has built the ${e.tech.name}`);
       if (e.type === 'invented' && !e.company.id) picture(e.tech.id, url => this.ui.toast(`${e.tech.id.startsWith('engine:') ? 'Your institute has built the' : 'Your institute has finished:'} ${e.tech.name}`, false, url));
       if (e.type === 'news') this.ui.toast(e.text, e.bad);
-      if (e.type === 'year') { const b = this.game.books.at(-2); this.ui.toast(`${e.year - 1}: earned ${money(b.income)}, spent ${money(b.running + b.maintenance + b.interest)} running the railway`); }
+      if (e.type === 'bankrupt') { this.setTool('look'); this.open(null); this.follow = null; this.stops = []; this.speed = 0; this.fallen = e; this.save(); }
+      if (e.type === 'year') { const b = this.game.books.at(-2); if (b) this.ui.toast(`${e.year - 1}: earned ${money(b.income)}, spent ${money(b.running + b.maintenance + b.interest)} running the railway`); }
     }
   }
   moveCamera(dt) {
@@ -240,6 +241,8 @@ class App {
       borrow: () => this.result(g.borrow()),
       repay: () => this.result(g.repay()),
       newMap: () => { if (keep !== 'newMap') { this.confirm = 'newMap'; return; } this.hideGuide = false; this.start(new Game((Math.random() * 1e9) | 0, this.fresh)); this.save(); },
+      carryOn: () => { this.fallen = null; this.hideGuide = false; this.savePrefs(); },
+      freshMap: () => { this.confirm = 'newMap'; this.fallen = null; this.act('newMap'); },
       cycle: () => { this.cycle = el.checked; this.time = 0; this.savePrefs(); },
       names: () => { this.names = el.checked; this.savePrefs(); },
       edges: () => { this.edges = el.checked; this.savePrefs(); },
@@ -468,7 +471,7 @@ class App {
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { letGo(); setTimeout(() => { this.held = false; }); });
     addEventListener('blur', letGo);
     addEventListener('keydown', e => {
-      if (e.target.matches?.('input')) return;
+      if (this.fallen || e.target.matches?.('input')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (e.metaKey || e.ctrlKey) { if (k === 'z') { e.preventDefault(); this.act('tool', 'undo'); } return; }
       if (k === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); this.act('speed', this.speed ? 0 : this.lastSpeed ?? 1); return; }

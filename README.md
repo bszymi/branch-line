@@ -20,7 +20,7 @@ Then open http://localhost:5199. There is nothing to install or build. The game 
 - **Trains:** nineteen engines from 1830 to 2012. Old ones leave the showroom once two better replacements exist. Buy a train, then give it a route. Trains have power as well as speed, so heavy loads slow down on hills. They wear out, sooner or later depending on your maintenance budget.
 - **Research:** a tree of 127 technologies in eight eras, each with its own picture. Nothing can start before what it needs is known. A monthly budget is split between the projects you add, up to five at a time, with diminishing returns.
 - **Trade:** coal, timber, planks, oil, fuel, feedstock, plastics, goods and passengers. New industries open as the years pass.
-- **Rivals:** up to three companies, each with its own way of competing. They can go bankrupt.
+- **Rivals:** up to three companies, each with its own way of competing. Any company that is £100,000 in the red goes bankrupt and loses everything it built, yours included.
 
 ## Controls
 

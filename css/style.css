@@ -298,3 +298,7 @@ tfoot td, tfoot th { font-weight: 700; border-top: 1px solid var(--line); }
 .bigger small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.25; color: var(--soft); }
 #options .go { background: var(--signal); color: var(--ink); font-weight: 600; }
 #options .go:hover { background: #ffd65c; }
+#fallen { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 16px; background: #2a171ccc; }
+#fallen > div { background: var(--white); border-radius: 12px; padding: 24px 28px 26px; max-width: 520px; display: grid; gap: 12px; }
+#fallen h2 { font-size: 32px; line-height: 1.05; color: var(--crimson); }
+#fallen .row { flex-wrap: wrap; margin-top: 6px; }

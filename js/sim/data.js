@@ -3,6 +3,7 @@
 
 export const FIRST_YEAR = 1830;
 export const STARTS = { 1830: 90000, 1900: 135000, 1950: 200000 }; // starting year -> cash
+export const BANKRUPT = -100000; // a company this deep in the red is closed down
 export const LOAN_STEP = 20000;
 export const LOAN_MAX = 160000;
 export const LOAN_RATE = 0.08; // per year

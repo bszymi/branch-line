@@ -1,7 +1,7 @@
 // Everything drawn in HTML: the bar, tools, panels, shop, guide and map labels.
 import * as THREE from 'three';
 import { Lab } from './lab.js';
-import { CARGO, ENGINES, WAGONS, RAILS, BRIDGES, TUNNELS, TECH, NEEDED_FOR, FARES, STYLES, CARE, WORN_OUT, INDUSTRY, COST, LOAN_MAX, LOAN_RATE, LOAN_STEP, STARTS, wagonCarries, wagonPrice, workDone } from './sim/data.js';
+import { CARGO, ENGINES, WAGONS, RAILS, BRIDGES, TUNNELS, TECH, NEEDED_FOR, FARES, STYLES, CARE, WORN_OUT, INDUSTRY, COST, BANKRUPT, LOAN_MAX, LOAN_RATE, LOAN_STEP, STARTS, wagonCarries, wagonPrice, workDone } from './sim/data.js';
 import { population, townHouses } from './sim/world.js';
 import { platformsOf } from './sim/track.js';
 import { capacityOf, findPath, lengthOf, strain, haulSpeed } from './sim/trains.js';
@@ -93,6 +93,7 @@ export class UI {
       if (b.dataset.v === 'undo') b.disabled = !g.undoStack.length;
     }
     $('labels').classList.toggle('quiet', app.tool !== 'look');
+    this.fallen();
     this.options(); this.guide(); this.panel(); this.shop();
     if (app.labOpen || this.labs) (this.labs ??= new Lab(app, this)).refresh();
   }
@@ -101,6 +102,17 @@ export class UI {
     const { g, app } = this, n = app.kind[key], t = list[n];
     if (n < 0) return this.wants('tunnel:0', 'Your institute has to learn tunnelling first');
     return `<span class="kinds">${list.map((k, i) => (g.has(`${key}:${i}`) ? `<button data-act="${key}Kind" data-v="${i}" aria-pressed="${i === n}">${short(k.name)}</button>` : '')).join('')}</span><span>${money(t.cost)} a tile, up to ${t.span} tiles, ${mph(t.limit)}</span>`;
+  }
+  // Shown when your own company goes bankrupt.
+  fallen() {
+    const f = this.app.fallen, el = $('fallen');
+    el.hidden = !f;
+    if (!f) return;
+    const lost = [f.trains && plural(f.trains, 'train'), f.stations && plural(f.stations, 'station')].filter(Boolean);
+    this.put(el, `<div role="alertdialog" aria-labelledby="fallenTitle"><h2 id="fallenTitle">Your company is bankrupt</h2>
+      <p>The debt reached ${money(-BANKRUPT)}. The bank has sold ${lost.length ? `your ${listed(lost)} and ` : ''}everything else you built, and the track is pulled up.</p>
+      <p>New owners will back you with ${money(f.cash)} if you want to try again here. You keep everything your institute has learned.</p>
+      <div class="row"><button class="main" data-act="carryOn">Start again on this map</button><button class="plain" data-act="freshMap">New map</button></div></div>`);
   }
   wants(id, why) { return `${why ? `<span>${why}</span>` : ''}<button data-act="seeTech" data-v="${id}">See ${esc(TECH[id].name.toLowerCase())}</button>`; }
   options() {
@@ -268,7 +280,7 @@ export class UI {
     const rows = [['Fares and freight', 'income', 1], ['Crew, fuel and track', 'running', -1], ['Maintenance', 'maintenance', -1], ['Interest', 'interest', -1], ['Trains', 'trains', -1], ['Construction', 'building', -1], ['Research', 'research', -1]];
     const total = b => rows.reduce((n, [, k, s]) => n + b[k] * s, 0);
     return ['Accounts', `<section><table><thead><tr><th></th>${years.map(b => `<th>${b.year}</th>`).join('')}</tr></thead><tbody>${rows.map(([n, k, s]) => `<tr><th>${n}</th>${years.map(b => `<td>${money(b[k] ? b[k] * s : 0)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><th>Balance</th>${years.map(b => `<td>${money(total(b))}</td>`).join('')}</tr></tfoot></table></section>
-      <section><dl class="pairs"><dt>Cash</dt><dd>${money(g.cash)}</dd><dt>Loan, at ${+(LOAN_RATE * g.me.level.interest * 100).toFixed(1)}% a year</dt><dd>${money(g.loan)}</dd></dl><div class="row" style="margin-top:10px"><button class="plain" data-act="borrow" ${g.loan >= LOAN_MAX ? 'disabled' : ''}>Borrow ${money(LOAN_STEP)}</button><button class="plain" data-act="repay" ${!g.loan || g.cash < LOAN_STEP ? 'disabled' : ''}>Repay ${money(LOAN_STEP)}</button></div></section>
+      <section><dl class="pairs"><dt>Cash</dt><dd>${money(g.cash)}</dd>${g.cash < 0 ? `<dt class="warn">Left before bankruptcy</dt><dd>${money(g.cash - BANKRUPT)}</dd>` : ''}<dt>Loan, at ${+(LOAN_RATE * g.me.level.interest * 100).toFixed(1)}% a year</dt><dd>${money(g.loan)}</dd></dl><div class="row" style="margin-top:10px"><button class="plain" data-act="borrow" ${g.loan >= LOAN_MAX ? 'disabled' : ''}>Borrow ${money(LOAN_STEP)}</button><button class="plain" data-act="repay" ${!g.loan || g.cash < LOAN_STEP ? 'disabled' : ''}>Repay ${money(LOAN_STEP)}</button></div></section>
       <section><h3>What you charge</h3>${[['passengers', 'Passengers'], ['freight', 'Freight']].map(([k, n]) => `<div class="fare"><span>${n}</span><div class="tabs" role="group" aria-label="${n} fares">${[-1, 0, 1].map(v => `<button data-act="fare" data-v="${k}:${v}" aria-pressed="${g.me.fares[k] === v}">${FARES[v].name}</button>`).join('')}</div></div>`).join('')}<p class="note">Low fares pay 20% less and win customers from rivals. High fares pay 20% more, but fewer people choose you unless your trains are comfortable.</p></section>
       <section><h3>Carried so far</h3><dl class="pairs">${Object.entries(g.carried).filter(([c, n]) => n || ['passengers', 'coal'].includes(c)).map(([c, n]) => `<dt>${cargoTag(c)}</dt><dd>${amount(c, n)}</dd>`).join('')}</dl></section>`];
   }
