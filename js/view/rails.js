@@ -1,11 +1,11 @@
 // Track, bridge and tunnel geometry. Trains ask the same curve where they are, so they always sit on the rails.
-import * as THREE from 'three';
-import { NN, NS, EW, PIECES, DX, DZ, opp, tx, tz, layerOf, stepTile, stepIn, stepOut } from '../sim/grid.js';
-import { isWet } from '../sim/world.js';
-import { BRIDGES, TUNNELS } from '../sim/data.js';
+import * as THREE from '../../vendor/three/three.module.js';
+import { NN, NS, EW, PIECES, DX, DZ, opp, tx, tz, layerOf, stepTile, stepIn, stepOut } from '../sim/map/grid.js';
+import { BRIDGES, TUNNELS } from '../sim/data/index.js';
 import { Soup } from './kit.js';
-import { LH, groundAt } from './land.js';
-import { portal } from './models.js';
+import { LH, groundAt } from './ground.js';
+import { portal } from './models/railway.js';
+import { isWet } from '../sim/map/land.js';
 
 const LIFT = 0.02;
 export const RAIL_TOP = 0.1;
@@ -124,7 +124,7 @@ function bridge(s, look, frames, mid, ground, tint) {
 
 // pieces: [tile, piece]. styles and rises override what is built, for previews.
 export function trackSoup(shape, pieces, { tint, wired = () => false, look, rises } = {}) {
-  const s = new Soup(), { g } = shape, h = g.world.h;
+  const s = new Soup().polish(0.03), { g } = shape, h = g.world.h;
   pieces.forEach(([t, p], n) => {
     const layer = layerOf(t);
     if (layer === 1 && !tint) return; // out of sight; only the mouths are drawn
@@ -132,8 +132,8 @@ export function trackSoup(shape, pieces, { tint, wired = () => false, look, rise
     for (let i = 0; i <= k; i++) frames.push(shape.at(t, a, b, i / k, {}, rise));
     const mid = shape.at(t, a, b, 0.5, {}, rise);
     if (layer === 2 || (!layer && isWet(h, t))) bridge(s, look ?? BRIDGES[Math.max(0, g.span[t] - 1)].look, frames, mid, groundAt(h, mid.x, mid.z), tint);
-    else s.sweep(frames, BALLAST, tint ?? '#a69a80');
-    for (const o of [-0.085, 0.085]) s.sweep(frames, rail(o), tint ?? '#6b6f78');
+    else s.sweep(frames, BALLAST, tint ?? '#9a8f7c');
+    s.polish(0.4); for (const o of [-0.085, 0.085]) s.sweep(frames, rail(o), tint ?? '#8d9299'); s.polish(0.03);
     const ties = p < 2 ? 7 : 5;
     for (let i = 0; i < ties; i++) {
       const m = shape.at(t, a, b, (i + 0.5) / ties, {}, rise);
@@ -149,16 +149,12 @@ export function trackSoup(shape, pieces, { tint, wired = () => false, look, rise
   });
   return s;
 }
-export function portals(s, structure) {
+export function portals(s, structure, here = () => true) { // here(tile): whether to draw the end on that tile
   const m = new THREE.Matrix4(), look = TUNNELS[structure.type].look, last = structure.tiles.length - 1;
   const h = structure.heights;
   for (const [t, d, y, dips] of [[structure.tiles[0], structure.d, h[0], h[1] < h[0]], [structure.tiles[last], opp(structure.d), h[last + 1], h[last] < h[last + 1]]]) {
+    if (!here(t)) continue;
     m.makeRotationY(Math.atan2(DX[d], DZ[d])).setPosition(tx(t) + 0.5 - DX[d] / 2, y * LH, tz(t) + 0.5 - DZ[d] / 2);
     portal(s, m, look, dips);
   }
-}
-export function allPieces(mask) {
-  const out = [];
-  for (let t = 0; t < mask.length; t++) for (let p = 0; mask[t] >> p; p++) if (mask[t] >> p & 1) out.push([t, p]);
-  return out;
 }

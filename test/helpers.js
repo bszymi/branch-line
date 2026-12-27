@@ -1,6 +1,6 @@
-import { Game, TICK } from '../js/sim/game.js';
-import { N, tx, tz, stepTile, stepPiece, stepLen } from '../js/sim/grid.js';
-import { lengthOf } from '../js/sim/trains.js';
+import { TICK } from '../js/sim/game.js';
+import { N, tx, tz, stepTile, stepPiece, stepLen } from '../js/sim/map/grid.js';
+import { lengthOf } from '../js/sim/trains/size.js';
 import assert from 'node:assert/strict';
 
 // Best platform site near a tile, checked against a condition on what it would serve.

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game as Real } from '../js/sim/game.js';
-import { ENGINES, TECH, workDone, workNeeded } from '../js/sim/data.js';
-import { strain, haulSpeed } from '../js/sim/trains.js';
-import { N, opp, turn, neighbour, stepTile, stepIn, stepOut, CONFLICTS, rng, NN, tx, tz } from '../js/sim/grid.js';
-import { corners, isWet, HOUSE } from '../js/sim/world.js';
+import { ENGINES, TECH, workDone, workNeeded } from '../js/sim/data/index.js';
+import { N, opp, turn, neighbour, stepTile, stepIn, stepOut, CONFLICTS, rng, NN } from '../js/sim/map/grid.js';
 import { coalLine, siteNear, run, checkSafe } from './helpers.js';
+import { corners, isWet, HOUSE } from '../js/sim/map/land.js';
+import { strain, haulSpeed } from '../js/sim/trains/size.js';
 
 // Most rules are checked with a 1950 company that has the map to itself.
 class Game extends Real { constructor(seed, o = { year: 1950, rivals: 0 }) { super(seed, o); } }

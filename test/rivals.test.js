@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game as Real } from '../js/sim/game.js';
-import { NN, tx, tz, stepTile } from '../js/sim/grid.js';
-import { isWet } from '../js/sim/world.js';
+import { NN, tx, tz, stepTile } from '../js/sim/map/grid.js';
 import { coalLine, run, checkSafe } from './helpers.js';
+import { isWet } from '../js/sim/map/land.js';
 
 const SEEDS = Array.from({ length: 25 }, (_, i) => i + 1);
 

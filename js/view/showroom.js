@@ -1,20 +1,30 @@
 // The big turning model in the shop, and the small pictures of every engine.
-import * as THREE from 'three';
-import { Soup, paint, glow, solid } from './kit.js';
-import { engineCars, wagonCar } from './models.js';
+import * as THREE from '../../vendor/three/three.module.js';
+import { Soup, solid } from './kit.js';
+import { paint } from './materials.js';
+import { engineCars, wagonCar } from './models/trains.js';
 
-function lights(scene) {
-  const sun = new THREE.DirectionalLight('#fff3df', 3.2);
-  sun.position.set(2.2, 3.2, 2.4); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.01;
-  Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 0.5, far: 12 });
-  scene.add(sun, new THREE.HemisphereLight('#e6f3f5', '#9a8a70', 1.5));
+// A photographer's studio: soft panels of light for polished paint to reflect.
+const gloss = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.12 });
+const glass = new THREE.MeshStandardMaterial({ color: '#2f4454', roughness: 0.08, metalness: 0.2 });
+function lights(renderer, scene) {
+  const room = new THREE.Scene(), panel = (x, y, z, w, h, power) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6ea').multiplyScalar(power), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
+  room.add(new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: '#8fa9b5', side: THREE.BackSide })));
+  panel(0, 6, 0, 9, 3, 5); panel(5, 2.5, 3, 3, 4, 4); panel(-6, 2, -2, 2, 5, 2.5); panel(0, -5, 0, 14, 14, 0.25);
+  const maker = new THREE.PMREMGenerator(renderer);
+  scene.environment = maker.fromScene(room, 0.03).texture; scene.environmentIntensity = 0.75;
+  maker.dispose();
+  const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+  sun.position.set(2.2, 3.6, 2.4); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.01; sun.shadow.radius = 5;
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 14 });
+  scene.add(sun);
 }
 function consist({ loco, cargo, wagons = 0, gen = 0 }) {
   const group = new THREE.Group();
   let at = 0;
   const add = (m, centre, loaded) => {
-    for (const [geo, mat] of [[m.body, paint], [m.lights, glow], [loaded && m.load, paint]]) if (geo) {
+    for (const [geo, mat] of [[m.body, gloss], [m.lights, glass], [loaded && m.load, paint]]) if (geo) {
       const o = new THREE.Mesh(geo, mat);
       o.castShadow = o.receiveShadow = true; o.position.set(0, 0.1, -centre);
       group.add(o);
@@ -25,12 +35,14 @@ function consist({ loco, cargo, wagons = 0, gen = 0 }) {
   return group;
 }
 function board(length) {
-  const s = new Soup(), z = 0.6 - length / 2;
-  s.box(0, -0.16, z, 1.7, 0.14, length, '#86ad4b').box(0, -0.3, z, 1.8, 0.16, length + 0.1, '#5b2f24');
-  s.box(0, -0.04, z, 0.62, 0.05, length, '#a69a80');
-  for (const x of [-0.085, 0.085]) s.box(x, 0.04, z, 0.026, 0.06, length, '#6b6f78');
+  const s = new Soup(), z = 0.6 - length / 2, g = new THREE.Group();
+  s.sweep([{ x: 0, y: 0, z: z + length / 2, rx: 1, rz: 0 }, { x: 0, y: 0, z: z - length / 2, rx: 1, rz: 0 }], [[-0.5, -0.12], [-0.33, 0], [0.33, 0], [0.5, -0.12]], '#8d8474');
+  for (const x of [-0.085, 0.085]) s.box(x, 0.04, z, 0.026, 0.06, length, '#9aa0a8');
   for (let q = 0.52; q > 0.6 - length; q -= 0.14) s.box(0, 0.005, q, 0.27, 0.045, 0.05, '#5a3d2b');
-  return solid(s);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 48).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.28 }));
+  floor.position.y = -0.12; floor.receiveShadow = true;
+  g.add(solid(s, paint), floor);
+  return g;
 }
 
 let pictures = null;
@@ -42,7 +54,7 @@ export function thumbnails(ids) {
   r.setPixelRatio(1); r.setSize(W * 1.5, H * 1.5, false);
   r.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(15.5, W / H, 0.1, 20);
-  lights(scene);
+  lights(r, scene);
   cam.position.set(2.2, 0.85, 1.35); cam.lookAt(0, 0.225, -0.5);
   for (const id of ids) {
     const g = consist({ loco: id });
@@ -61,7 +73,7 @@ export class Showroom {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     this.scene = new THREE.Scene();
-    lights(this.scene);
+    lights(this.renderer, this.scene);
     this.camera = new THREE.PerspectiveCamera(26, 2, 0.1, 40);
     this.time = 0; this.turn = 0; this.reach = 1;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,7 +86,7 @@ export class Showroom {
     const key = JSON.stringify(spec);
     if (key === this.key) return;
     this.key = key;
-    if (this.train) this.scene.remove(this.train, this.floor);
+    if (this.train) { this.scene.remove(this.train, this.floor); this.floor.traverse(o => o.geometry?.dispose()); }
     this.length = 1 + spec.wagons * 0.5;
     this.train = consist(spec); this.floor = board(this.length + 1.2);
     this.scene.add(this.train, this.floor);

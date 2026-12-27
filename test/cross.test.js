@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game as Real } from '../js/sim/game.js';
-import { ENGINES, TECH, workDone, workNeeded } from '../js/sim/data.js';
-import { strain, haulSpeed } from '../js/sim/trains.js';
-import { N, PIECES, opp, turn, neighbour, stepTile, stepIn, stepOut, CONFLICTS, rng, NN, tx, tz } from '../js/sim/grid.js';
-import { corners, isWet, HOUSE } from '../js/sim/world.js';
-import { coalLine, siteNear, run, checkSafe } from './helpers.js';
+import { N, PIECES, stepTile, NN, tx } from '../js/sim/map/grid.js';
+import { run, checkSafe } from './helpers.js';
+import { isWet } from '../js/sim/map/land.js';
 
 class Game extends Real { constructor(seed, o = { year: 1950, rivals: 1 }) { super(seed, o); for (const c of this.companies) c.cash = 1e8; } }
 const SEEDS = Array.from({ length: 15 }, (_, i) => i + 1);

@@ -1,9 +1,12 @@
 // A small model for every technology, photographed once for the research tree.
 // Each entry gets s (painted parts) and l (parts that shine). x is right, y is up, z comes towards you.
-import * as THREE from 'three';
-import { Soup, paint, glow } from './kit.js';
-import { engineCars, wagonCar, portal, institute, conifer } from './models.js';
-import { ENGINES } from '../sim/data.js';
+import * as THREE from '../../vendor/three/three.module.js';
+import { Soup } from './kit.js';
+import { paint } from './materials.js';
+import { engineCars, wagonCar } from './models/trains.js';
+import { portal, institute } from './models/railway.js';
+import { conifer } from './models/trees.js';
+import { ENGINES } from '../sim/data/index.js';
 
 const V = (...p) => new THREE.Vector3(...p), PI = Math.PI;
 const STEEL = '#9aa3ad', DARK = '#2b2e35', IRON = '#59626d', BRASS = '#d8a53a', COPPER = '#c0703a', RED = '#a92b3a', CRIMSON = '#7b1e2e', WOOD = '#a5713f', OAK = '#7a5232', PAPER = '#f7f1e2', BRICK = '#a4533f', STONE = '#c9bda3', GRASS = '#86ad4b', YELLOW = '#ffc72c', BLUE = '#2f6f96', GREEN = '#2f6b46', WHITE = '#f4f5f3', CONCRETE = '#c9c7be', EARTH = '#8a6a48';

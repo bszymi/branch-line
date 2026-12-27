@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edgePush, leftBy } from '../js/edges.js';
+import { edgePush, leftBy } from '../js/app/edges.js';
 
 test('the map is pushed only near the edges, harder the closer the mouse is', () => {
   const at = (x, y) => edgePush(x, y, 1400, 900, 56);

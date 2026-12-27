@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layout, CARD } from '../js/tree.js';
-import { TECH, ERAS } from '../js/sim/data.js';
+import { layout, CARD } from '../js/ui/tree.js';
+import { TECH, ERAS } from '../js/sim/data/index.js';
 
 test('the tree has a place for everything, with clear lines from left to right', () => {
   const { cards, lines, eras, width, height } = layout(), all = Object.entries(cards);

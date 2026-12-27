@@ -3,30 +3,25 @@
 <head>
 <meta charset="utf-8">
 <title>Branch Line</title>
-<meta name="claude:search" content="A 3D railway building game played in the browser. Starting in 1830, you lay track, bridges and tunnels, build stations and make them bigger as traffic grows, choose from nineteen engines in a showroom, lay several tracks at once with signals, grow an illustrated tree of 127 technologies on a monthly budget, maintain ageing trains, and compete with rival companies to move coal, timber, oil, goods and passengers as new industries open. It looks like a miniature model railway on a wooden baseboard. A tycoon game in the spirit of classic transport simulations.">
+<meta name="claude:search" content="A 3D railway building game played in the browser. Generate a map of any size, from flat farmland to snowy mountains, then lay track, bridges and tunnels from 1830 onwards, open stations, choose from nineteen engines in a showroom, grow an illustrated tree of 127 technologies, and compete with rival companies to move coal, timber, oil, goods and passengers. A detailed miniature landscape with seasons, day and night, water and drifting steam. A tycoon game in the spirit of classic transport simulations.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cabin:wght@500;600;700&display=swap">
+<meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="css/style.css">
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js" } }</script>
 </head>
 <body>
-<main id="game">
+<main id="game" data-screen="title">
   <canvas id="view" aria-label="Map of the railway"></canvas>
-  <div class="lens top"></div><div class="lens bottom"></div>
   <div id="labels"></div>
-  <header id="hud">
-    <h1>Branch Line</h1>
-    <button id="cash" data-act="money" title="Company accounts"></button>
-    <span id="date"></span>
-    <div id="speed" role="group" aria-label="Game speed"></div>
-    <button id="menuButton" data-act="menu">Menu</button>
-  </header>
+  <button id="purse" class="coach" data-act="money" title="Company accounts"><b id="cash"></b><small id="trend"></small></button>
+  <div id="clock" class="coach"><span id="date"></span><div id="speed" role="group" aria-label="Game speed"></div></div>
+  <button id="menuButton" class="coach" data-act="menu">Menu</button>
   <section id="guide" aria-live="polite" hidden></section>
   <aside id="panel" hidden></aside>
   <div id="toasts" role="status"></div>
   <div id="options" hidden></div>
-  <nav id="tools" aria-label="Tools"></nav>
-  <div id="compass" role="group" aria-label="View"></div>
+  <nav id="tools" class="coach" aria-label="Tools"></nav>
+  <div id="compass" class="coach" role="group" aria-label="View"></div>
+  <div id="minimap" class="coach"><canvas id="small" width="208" height="208" aria-label="Small map. Click to go there"></canvas></div>
   <div id="tip" hidden></div>
   <section id="shop" aria-label="Showroom" hidden>
     <header><h2 id="shopTitle">Showroom</h2><button data-act="closeShop" aria-label="Close">&times;</button></header>
@@ -40,9 +35,13 @@
     <div id="labTree"></div>
     <aside id="labSide" hidden></aside>
   </section>
+  <section id="title" aria-label="Branch Line"></section>
+  <section id="fresh" aria-label="New game" hidden><div id="freshSheet"><div id="freshOptions"></div><div id="freshMap"><canvas id="freshView" aria-label="The map you are about to play"></canvas><div id="freshFacts"></div></div></div></section>
   <section id="fallen" hidden></section>
+  <div id="waiting" role="status" hidden><p>Laying out the map</p></div>
   <div id="splash"><p><strong>Branch Line</strong><span id="splashText">Laying out the map</span></p></div>
 </main>
-<script type="module" src="js/main.js" onerror="document.getElementById('splashText').textContent='The 3D library could not be loaded. Check your internet connection and reload.'"></script>
+<script type="module" src="js/main.js" id="start"></script>
+<script src="js/watch.js"></script>
 </body>
 </html>
